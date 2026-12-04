@@ -1,0 +1,68 @@
+{
+  "30": {
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "Pose reference"
+    },
+    "inputs": {
+      "image": "POSE_IMAGE.png"
+    }
+  },
+  "31": {
+    "class_type": "OpenposePreprocessor",
+    "_meta": {
+      "title": "OpenPose (controlnet_aux)"
+    },
+    "inputs": {
+      "image": [
+        "30",
+        0
+      ],
+      "detect_hand": "enable",
+      "detect_body": "enable",
+      "detect_face": "enable",
+      "resolution": 1024,
+      "scale_stick_for_xinsr_cn": "disable"
+    }
+  },
+  "32": {
+    "class_type": "ControlNetLoader",
+    "_meta": {
+      "title": "ControlNet model"
+    },
+    "inputs": {
+      "control_net_name": "YOUR_SDXL_OPENPOSE_CONTROLNET.safetensors"
+    }
+  },
+  "33": {
+    "class_type": "ControlNetApplyAdvanced",
+    "_meta": {
+      "title": "Apply pose"
+    },
+    "inputs": {
+      "positive": [
+        "6",
+        0
+      ],
+      "negative": [
+        "7",
+        0
+      ],
+      "control_net": [
+        "32",
+        0
+      ],
+      "image": [
+        "31",
+        0
+      ],
+      "strength": 0.8,
+      "start_percent": 0.0,
+      "end_percent": 1.0,
+      "vae": [
+        "1",
+        2
+      ]
+    }
+  }
+}

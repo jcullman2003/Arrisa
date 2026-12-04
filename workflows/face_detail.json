@@ -1,0 +1,221 @@
+{
+  "1": {
+    "class_type": "CheckpointLoaderSimple",
+    "_meta": {
+      "title": "Checkpoint"
+    },
+    "inputs": {
+      "ckpt_name": "YOUR_ILLUSTRIOUS_MODEL.safetensors"
+    }
+  },
+  "2": {
+    "class_type": "LoraLoader",
+    "_meta": {
+      "title": "LoRA slot 1"
+    },
+    "inputs": {
+      "model": [
+        "1",
+        0
+      ],
+      "clip": [
+        "1",
+        1
+      ],
+      "lora_name": "LORA_1.safetensors",
+      "strength_model": 0.8,
+      "strength_clip": 0.8
+    }
+  },
+  "3": {
+    "class_type": "LoraLoader",
+    "_meta": {
+      "title": "LoRA slot 2"
+    },
+    "inputs": {
+      "model": [
+        "2",
+        0
+      ],
+      "clip": [
+        "2",
+        1
+      ],
+      "lora_name": "LORA_2.safetensors",
+      "strength_model": 0.8,
+      "strength_clip": 0.8
+    }
+  },
+  "4": {
+    "class_type": "LoraLoader",
+    "_meta": {
+      "title": "LoRA slot 3"
+    },
+    "inputs": {
+      "model": [
+        "3",
+        0
+      ],
+      "clip": [
+        "3",
+        1
+      ],
+      "lora_name": "LORA_3.safetensors",
+      "strength_model": 0.8,
+      "strength_clip": 0.8
+    }
+  },
+  "5": {
+    "class_type": "LoraLoader",
+    "_meta": {
+      "title": "LoRA slot 4"
+    },
+    "inputs": {
+      "model": [
+        "4",
+        0
+      ],
+      "clip": [
+        "4",
+        1
+      ],
+      "lora_name": "LORA_4.safetensors",
+      "strength_model": 0.8,
+      "strength_clip": 0.8
+    }
+  },
+  "12": {
+    "class_type": "CLIPSetLastLayer",
+    "_meta": {
+      "title": "Clip skip 2"
+    },
+    "inputs": {
+      "clip": [
+        "5",
+        1
+      ],
+      "stop_at_clip_layer": -2
+    }
+  },
+  "6": {
+    "class_type": "CLIPTextEncode",
+    "_meta": {
+      "title": "Positive prompt"
+    },
+    "inputs": {
+      "clip": [
+        "12",
+        0
+      ],
+      "text": "masterpiece, best quality, very aesthetic, Frieren from Sousou no Frieren sitting by a campfire at night, soft warm light"
+    }
+  },
+  "7": {
+    "class_type": "CLIPTextEncode",
+    "_meta": {
+      "title": "Negative prompt"
+    },
+    "inputs": {
+      "clip": [
+        "12",
+        0
+      ],
+      "text": "worst quality, low quality, bad anatomy, bad hands, extra fingers, blurry, jpeg artifacts, watermark, signature, text"
+    }
+  },
+  "13": {
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "Source image"
+    },
+    "inputs": {
+      "image": "SOURCE_IMAGE.png"
+    }
+  },
+  "20": {
+    "class_type": "UltralyticsDetectorProvider",
+    "_meta": {
+      "title": "Face detector (Impact Subpack)"
+    },
+    "inputs": {
+      "model_name": "bbox/face_yolov8m.pt"
+    }
+  },
+  "21": {
+    "class_type": "FaceDetailer",
+    "_meta": {
+      "title": "Face Detailer (Impact Pack)"
+    },
+    "inputs": {
+      "image": [
+        "13",
+        0
+      ],
+      "model": [
+        "5",
+        0
+      ],
+      "clip": [
+        "12",
+        0
+      ],
+      "vae": [
+        "1",
+        2
+      ],
+      "guide_size": 768,
+      "guide_size_for": true,
+      "max_size": 1024,
+      "seed": 0,
+      "steps": 20,
+      "cfg": 5.5,
+      "sampler_name": "euler_ancestral",
+      "scheduler": "normal",
+      "positive": [
+        "6",
+        0
+      ],
+      "negative": [
+        "7",
+        0
+      ],
+      "denoise": 0.4,
+      "feather": 5,
+      "noise_mask": true,
+      "force_inpaint": true,
+      "bbox_threshold": 0.5,
+      "bbox_dilation": 10,
+      "bbox_crop_factor": 3.0,
+      "sam_detection_hint": "center-1",
+      "sam_dilation": 0,
+      "sam_threshold": 0.93,
+      "sam_bbox_expansion": 0,
+      "sam_mask_hint_threshold": 0.7,
+      "sam_mask_hint_use_negative": "False",
+      "drop_size": 10,
+      "bbox_detector": [
+        "20",
+        0
+      ],
+      "wildcard": "",
+      "cycle": 1,
+      "inpaint_model": false,
+      "noise_mask_feather": 20,
+      "tiled_encode": false,
+      "tiled_decode": false
+    }
+  },
+  "11": {
+    "class_type": "SaveImage",
+    "_meta": {
+      "title": "Save"
+    },
+    "inputs": {
+      "images": [
+        "21",
+        0
+      ],
+      "filename_prefix": "arrisa/face"
+    }
+  }
+}

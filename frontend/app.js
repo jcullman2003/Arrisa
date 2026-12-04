@@ -1,0 +1,1441 @@
+// Arrisa frontend
+const store = {
+  get: k => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); } catch {} },
+};
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const api = async (url, opt = {}) => {
+  const r = await fetch(url, { headers: { "Content-Type": "application/json" }, ...opt });
+  if (!r.ok) throw new Error((await r.text()).slice(0, 300));
+  return r.json();
+};
+const post = (url, body, method = "POST") => api(url, { method, body: JSON.stringify(body ?? {}) });
+const toast = (msg, err = false) => {
+  const t = $("#toast"); t.textContent = msg; t.className = err ? "err" : "";
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.add("hidden"), 4000);
+};
+const imgSrc = it => `/images/${encodeURIComponent(it.file)}`;
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const fileToDataURL = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
+const KIND = { gen: "Generated", img2img: "Image → Image", inpaint: "Inpainted", face: "Face fixed", hands: "Hands fixed", upscale: "Upscaled 2×" };
+const BADGE = { upscale: "2×", img2img: "I2I", inpaint: "INP", face: "FACE", hands: "HAND" };
+const MODE_LABEL = { txt2img: "Generate", img2img: "Transform", inpaint: "Inpaint" };
+
+const RATIOS = [{"id": "portrait-4x5", "orient": "portrait", "name": "4:5", "r": "4:5", "sizes": [[704, 832], [896, 1152], [1152, 1408], [1344, 1728]]}, {"id": "portrait-3x4", "orient": "portrait", "name": "3:4", "r": "3:4", "sizes": [[640, 896], [896, 1152], [1088, 1472], [1344, 1792]]}, {"id": "portrait-2x3", "orient": "portrait", "name": "2:3", "r": "2:3", "sizes": [[640, 960], [832, 1280], [1024, 1536], [1280, 1856]]}, {"id": "portrait-9x16", "orient": "portrait", "name": "9:16", "r": "9:16", "sizes": [[576, 1024], [768, 1344], [960, 1728], [1152, 2048]]}, {"id": "portrait-1x2", "orient": "portrait", "name": "1:2", "r": "1:2", "sizes": [[512, 1088], [704, 1472], [896, 1792], [1088, 2176]]}, {"id": "landscape-5x4", "orient": "landscape", "name": "5:4", "r": "5:4", "sizes": [[832, 704], [1152, 896], [1408, 1152], [1728, 1344]]}, {"id": "landscape-4x3", "orient": "landscape", "name": "4:3", "r": "4:3", "sizes": [[896, 640], [1152, 896], [1472, 1088], [1792, 1344]]}, {"id": "landscape-3x2", "orient": "landscape", "name": "3:2", "r": "3:2", "sizes": [[960, 640], [1280, 832], [1536, 1024], [1856, 1280]]}, {"id": "landscape-16x9", "orient": "landscape", "name": "16:9", "r": "16:9", "sizes": [[1024, 576], [1344, 768], [1728, 960], [2048, 1152]]}, {"id": "landscape-2x1", "orient": "landscape", "name": "2:1", "r": "2:1", "sizes": [[1088, 512], [1472, 704], [1792, 896], [2176, 1088]]}, {"id": "square", "orient": "square", "name": "1:1", "r": "1:1", "sizes": [[768, 768], [1024, 1024], [1280, 1280], [1536, 1536]]}];
+const TIERS = ["S", "M", "L", "XL"];
+const TIER_NAMES = ["Small", "Medium", "Large", "Extra large"];
+
+const S = { defaults: {}, opts: { loras: [], controlnets: [], features: {} }, presets: { styles: [], characters: [] },
+            items: {}, active: new Set(), size: [832, 1216], ratio: "portrait-2x3", orient: null, tier: 1, offset: 0, current: null, busy: false,
+            mode: "txt2img", src: null, pendingMode: null, pose: null, family: "sdxl",
+            albums: [], templates: [], tpl: null, caret: null };
+
+
+// ---------- appearance ----------
+const THEME_BASE = {
+  dark:  { bg: "#0f1117", panel: "#1a1d27", panel2: "#232736", line: "#2e3346", text: "#e6e8ef", dim: "#8b90a3" },
+  light: { bg: "#f4f5f9", panel: "#ffffff", panel2: "#eef0f5", line: "#d9dce6", text: "#1c1f2b", dim: "#6b7085" },
+};
+const THEME_SWATCHES = [
+  ["dark", "Dark", "#0f1117"], ["light", "Light", "#f4f5f9"], ["sky", "Sky blue", "#cfe8fb"],
+  ["pink", "Light pink", "#fbdde8"], ["yellow", "Pale yellow", "#fbf3c9"], ["mint", "Mint", "#d4f5e4"],
+  ["lavender", "Lavender", "#e6dcfb"], ["peach", "Peach", "#fde2cf"], ["custom", "Custom", null], ["image", "Image", null],
+];
+const THEME_DEFAULT = { mode: "dark", color: "#cfe8fb", dim: 0.35, blur: 0, panels: "dark" };
+const hex2rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const rgb2hex = a => "#" + a.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, "0")).join("");
+const mix = (h, t, k) => { const a = hex2rgb(h), b = hex2rgb(t); return rgb2hex(a.map((v, i) => v + (b[i] - v) * k)); };
+const lum = h => { const [r, g, b] = hex2rgb(h); return (0.299 * r + 0.587 * g + 0.114 * b) / 255; };
+const rgba = (h, a) => { const [r, g, b] = hex2rgb(h); return `rgba(${r},${g},${b},${a})`; };
+function paletteFrom(bg) {
+  if (lum(bg) > 0.55) return { bg, panel: mix(bg, "#ffffff", .6), panel2: mix(bg, "#ffffff", .85),
+    line: mix(bg, "#000000", .14), text: mix(bg, "#000000", .85), dim: mix(bg, "#000000", .55) };
+  return { bg, panel: mix(bg, "#ffffff", .06), panel2: mix(bg, "#ffffff", .12),
+    line: mix(bg, "#ffffff", .2), text: "#e6e8ef", dim: mix(bg, "#ffffff", .55) };
+}
+function loadTheme() {
+  try { return { ...THEME_DEFAULT, ...JSON.parse(store.get("arrisa.theme") || "{}") }; }
+  catch { return { ...THEME_DEFAULT }; }
+}
+function applyTheme() {
+  const t = S.theme, sw = THEME_SWATCHES.find(s => s[0] === t.mode) || THEME_SWATCHES[0];
+  let p;
+  if (t.mode === "dark" || t.mode === "light") p = THEME_BASE[t.mode];
+  else if (t.mode === "custom") p = paletteFrom(t.color);
+  else if (t.mode === "image") p = THEME_BASE[t.panels] || THEME_BASE.dark;
+  else p = paletteFrom(sw[2]);
+  const img = t.mode === "image" ? S.bgImg : null, root = document.documentElement;
+  root.style.setProperty("--bg", p.bg);
+  root.style.setProperty("--panel", img ? rgba(p.panel, .82) : p.panel);
+  root.style.setProperty("--panel2", img ? rgba(p.panel2, .88) : p.panel2);
+  root.style.setProperty("--line", p.line);
+  root.style.setProperty("--text", p.text);
+  root.style.setProperty("--dim", p.dim);
+  root.dataset.tone = lum(p.bg) > 0.55 ? "light" : "dark";
+  const L = $("#bgLayer");
+  if (img) {
+    const ov = t.panels === "light" ? "255,255,255" : "0,0,0";
+    L.style.backgroundImage = `linear-gradient(rgba(${ov},${t.dim}),rgba(${ov},${t.dim})), url("${img}")`;
+    L.style.filter = t.blur ? `blur(${t.blur}px)` : "";
+    L.classList.remove("hidden");
+  } else { L.style.backgroundImage = ""; L.classList.add("hidden"); }
+  store.set("arrisa.theme", JSON.stringify(t));
+  renderThemeUI();
+}
+function renderThemeUI() {
+  const t = S.theme, key = t.mode + "|" + (S.bgImg ? S.bgImg.length : 0) + "|" + t.color;
+  if (S._themeKey !== key) {
+    S._themeKey = key;
+    $("#themeGrid").innerHTML = THEME_SWATCHES.map(([k, n, c]) => {
+      const fill = k === "custom" ? `background:${t.color}` : k === "image"
+        ? "background:conic-gradient(#8b5cf6,#ec4899,#f59e0b,#10b981,#0ea5e9,#8b5cf6)" : `background:${c}`;
+      const icon = k === "custom" ? "✎" : (k === "image" && !S.bgImg ? "🖼" : "");
+      return `<button data-th="${k}" class="${k === t.mode ? "on" : ""}" title="${n}"><span class="sw" style="${fill}">${icon}</span><span class="tn">${n}</span></button>`;
+    }).join("");
+    if (S.bgImg) { const sw = $('#themeGrid [data-th="image"] .sw'); if (sw) sw.style.background = `url("${S.bgImg}") center/cover`; }
+    $$("#themeGrid button").forEach(b => b.onclick = () => {
+      S.theme.mode = b.dataset.th;
+      if (b.dataset.th === "image" && !S.bgImg) $("#bgFile").click();
+      applyTheme();
+    });
+  }
+  $("#themeCustom").classList.toggle("hidden", t.mode !== "custom");
+  $("#themeImage").classList.toggle("hidden", t.mode !== "image");
+  if ($("#themeColor").value !== t.color) $("#themeColor").value = t.color;
+  $("#bgDim").value = t.dim; $("#bgBlur").value = t.blur;
+  $$("#themeImage [data-pt]").forEach(b => b.classList.toggle("on", b.dataset.pt === t.panels));
+  $("#bgClear").classList.toggle("hidden", !S.bgImg);
+}
+function loadBgFile(f) {
+  if (!f || !f.type.startsWith("image/")) return toast("Pick an image file", true);
+  const img = new Image(), url = URL.createObjectURL(f);
+  img.onload = () => {
+    const k = Math.min(1, 1920 / Math.max(img.width, img.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    URL.revokeObjectURL(url);
+    S.bgImg = c.toDataURL("image/jpeg", 0.85);
+    store.set("arrisa.bgimg", S.bgImg);
+    if (store.get("arrisa.bgimg") !== S.bgImg) toast("Background set, but the browser couldn't save it, so it'll reset on refresh.");
+    S.theme.mode = "image"; applyTheme();
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); toast("Couldn't read that image", true); };
+  img.src = url;
+}
+function initTheme() {
+  S.theme = loadTheme(); S.bgImg = store.get("arrisa.bgimg") || null;
+  $("#themeColor").oninput = e => { S.theme.color = e.target.value; S.theme.mode = "custom"; applyTheme(); };
+  $("#bgPick").onclick = () => $("#bgFile").click();
+  $("#bgFile").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if (f) loadBgFile(f); };
+  $("#bgDim").oninput = e => { S.theme.dim = +e.target.value; applyTheme(); };
+  $("#bgBlur").oninput = e => { S.theme.blur = +e.target.value; applyTheme(); };
+  $$("#themeImage [data-pt]").forEach(b => b.onclick = () => { S.theme.panels = b.dataset.pt; applyTheme(); });
+  $("#bgClear").onclick = () => {
+    S.bgImg = null; try { localStorage.removeItem("arrisa.bgimg"); } catch {}
+    S.theme.mode = "dark"; applyTheme();
+  };
+  applyTheme();
+}
+
+// ---------- setup ----------
+async function init() {
+  initTheme();
+  const st = await api("/api/status").catch(() => null);
+  if (st) S.defaults = st.defaults;
+  const d = S.defaults;
+  $("#steps").value = d.steps ?? 28; $("#cfg").value = d.cfg ?? 5.5;
+  $("#negative").value = d.negative ?? "";
+  setRange("#faceDn", d.face_denoise ?? 0.4); setRange("#handDn", d.hand_denoise ?? 0.5);
+  setRange("#poseStr", d.pose_strength ?? 0.8);
+  setRange("#poseEnd", d.pose_end ?? 1); $("#grow").value = d.inpaint_grow ?? 8;
+  S.ollama = !!st?.ollama; S.trDefault = st?.translator_model;
+  renderTrState();
+  const eng = $("#engine");
+  if (st && st.comfy) { eng.textContent = "● Engine online"; eng.className = "engine ok"; await loadModels(); }
+  else { eng.textContent = "● ComfyUI offline — start it, then refresh"; eng.className = "engine bad"; }
+  await Promise.all([loadPresets(), loadAlbums(), loadTemplates()]);
+  bind();
+  loadGallery(true);
+}
+
+function fill(sel, items, pick) {
+  sel.innerHTML = items.map(i => `<option${i === pick ? " selected" : ""}>${esc(i)}</option>`).join("");
+}
+function setRange(sel, v) { const r = $(sel); r.value = v; const s = $(sel + "Val"); if (s) s.textContent = r.value; }
+
+async function loadModels() {
+  try {
+    S.opts = await api("/api/models");
+    const saved = store.get("arrisa.model");
+    fillModels(saved);
+    fill($("#sampler"), S.opts.samplers, S.defaults.sampler);
+    fill($("#scheduler"), S.opts.schedulers, S.defaults.scheduler);
+    fill($("#upscaler"), S.opts.upscalers, S.defaults.upscaler);
+    $("#fModel").innerHTML = '<option value="">All models</option>' +
+      [...new Set([...S.opts.checkpoints, ...(S.opts.unets || [])])].map(c => `<option>${esc(c)}</option>`).join("");
+    if (!S.opts.checkpoints.length && !(S.opts.unets || []).length) toast("No checkpoints found in ComfyUI/models/checkpoints", true);
+    // ControlNet models: prefer the saved one, then anything with "pose" in the name
+    const cns = S.opts.controlnets || [];
+    const savedCn = store.get("arrisa.cn");
+    fill($("#poseModel"), cns, cns.includes(savedCn) ? savedCn : cns.find(c => /pose/i.test(c)));
+    const f = S.opts.features || {};
+    const pw = !f.pose ? "comfyui_controlnet_aux not detected (OpenPose preprocessor). See SETUP_GUIDE."
+             : !cns.length ? "No ControlNet models in models/controlnet." : "";
+    $("#poseWarn").textContent = pw; $("#poseWarn").classList.toggle("hidden", !pw);
+    $("#faceWarn").classList.toggle("hidden", !!f.face);
+    const det = S.opts.detectors || {};
+    const hw = !f.hands ? "Impact Pack / Subpack not detected in ComfyUI. See SETUP_GUIDE."
+             : det.hands === false ? "hand_yolov8s.pt not found in ComfyUI/models/ultralytics/bbox. See SETUP_GUIDE." : "";
+    $("#handWarn").textContent = hw; $("#handWarn").classList.toggle("hidden", !hw);
+    syncFamilySelect(); applyFamily();
+    S.modelsLoaded = true;
+  } catch (e) { toast("Couldn't load models: " + e.message, true); }
+}
+
+// ---------- model engine families ----------
+const FAM_FALLBACK = {
+  sdxl: { label: "SDXL tags", supports: {}, defaults: {} },
+  sdxl_vpred: { label: "SDXL v-pred (NoobAI)", supports: {}, defaults: {} },
+  lumina2: { label: "Natural-language (Lumina 2)", supports: { regions: false, pose: false, quality_prefix: false }, defaults: {} },
+};
+const famDefs = () => S.opts.families || S.defaults.families || FAM_FALLBACK;
+const famLabel = f => famDefs()[f]?.label || f;
+function modelInfo(name = $("#model").value) {
+  const mi = (S.opts.model_info || {})[name];
+  if (mi) return mi;
+  const unet = (S.opts.unets || []).includes(name) && !(S.opts.checkpoints || []).includes(name);
+  return { auto: unet ? "lumina2" : "sdxl", override: null, loader: unet ? "unet" : "checkpoint" };
+}
+function currentFamily() {
+  const v = $("#family").value, mi = modelInfo();
+  return v !== "auto" && famDefs()[v] ? v : (famDefs()[mi.auto] ? mi.auto : "sdxl");
+}
+function syncFamilySelect() {
+  const mi = modelInfo();
+  $("#family").value = mi.override && famDefs()[mi.override] ? mi.override : "auto";
+  $('#family option[value="auto"]').textContent = `Auto (${famLabel(mi.auto || "sdxl")})`;
+}
+function setOpt(sel, v) { if (v && [...$(sel).options].some(o => o.value === v)) $(sel).value = v; }
+function gateToggle(sel, off, why) {     // grey out a sidebar feature the current family can't do
+  const t = $(sel), sec = t.closest("section");
+  if (t.dataset.title === undefined) t.dataset.title = t.title;
+  sec.classList.toggle("off", off); t.disabled = off;
+  t.title = off ? why : t.dataset.title; sec.title = off ? why : "";
+}
+function applyFamily(fromUser = false) {
+  const prev = S.family, fam = currentFamily(), D = famDefs(), F = D[fam] || {}, sup = F.supports || {};
+  const can = k => sup[k] !== false;
+  S.family = fam;
+  // quality tags: tag models only
+  const q = $("#qprefix");
+  if (!can("quality_prefix")) { if (!q.disabled) S.qWas = q.checked; q.checked = false; q.disabled = true; }
+  else if (q.disabled) { q.disabled = false; q.checked = S.qWas ?? true; }
+  $("#qprefixRow").classList.toggle("disabled", q.disabled);
+  $("#qprefixRow").title = q.disabled ? "Quality tags are for tag-based SDXL models; Lumina 2 is prompted in plain sentences." : "";
+  // switching family: load that family's recommended settings and negative
+  if (prev && prev !== fam) {
+    const d = F.defaults || {};
+    if (d.steps != null) $("#steps").value = d.steps;
+    if (d.cfg != null) $("#cfg").value = d.cfg;
+    setOpt("#sampler", d.sampler); setOpt("#scheduler", d.scheduler);
+    const negOf = f => (D[f]?.negative ?? S.defaults.negative ?? "").trim(), n = $("#negative");
+    if (!n.value.trim() || n.value.trim() === negOf(prev)) n.value = negOf(fam);
+    if (fromUser || S.modelsLoaded) toast(`${F.label || fam}: steps, CFG, sampler and negative set to its defaults.`);
+  }
+  gateToggle("#poseOn", !can("pose"), "Pose (ControlNet) isn't available for this model family (no OpenPose ControlNet for Lumina 2).");
+  if (!can("pose") && $("#poseOn").checked) { $("#poseOn").checked = false; $("#poseBox").classList.add("hidden"); }
+  gateToggle("#regOn", !can("regions"), "Regions need an SDXL tag model; this family isn't set up for area prompts.");
+  gateToggle("#faceOn", !can("face"), "Face detailer isn't available for this model family.");
+  gateToggle("#handOn", !can("hands"), "Hand detailer isn't available for this model family.");
+  if (!can("face")) $("#faceOn").checked = false;
+  if (!can("hands")) $("#handOn").checked = false;
+  [["img2img", "Image → Image"], ["inpaint", "Inpaint"]].forEach(([m, n]) => {
+    const b = $(`#modeTabs [data-mode="${m}"]`); b.disabled = !can(m);
+    b.title = can(m) ? "" : `${n} isn't available for ${F.label || fam} models`;
+  });
+  if (!can(S.mode) && S.mode !== "txt2img") clearSource();
+  const mi = modelInfo(), feat = S.opts.features || {};
+  $("#luminaFiles").classList.toggle("hidden", mi.loader !== "unet");
+  const hint = fam === "lumina2"
+    ? (feat.lumina2 === false ? "Your ComfyUI looks too old for Lumina 2 (ModelSamplingAuraFlow / lumina2 text encoder missing). Update ComfyUI."
+       : "Natural-language model: describe the picture in plain sentences. Arrisa adds the model's system prompt; quality tags, Regions and Pose are off. Face/hand fix is experimental here.")
+    : fam === "sdxl_vpred" ? "v-prediction model: Arrisa adds ModelSamplingDiscrete (v_prediction, zsnr) + RescaleCFG 0.7. CFG 3.5–5 works best."
+    : "";
+  $("#famHint").textContent = hint; $("#famHint").classList.toggle("hidden", !hint);
+  $("#famHint").classList.toggle("warn", feat.lumina2 === false && fam === "lumina2");
+  loraWarn(); renderRegions();
+}
+function loraWarn() {
+  const names = getLoras().map(l => l.name), nl = n => /lumina|neta/i.test(n);
+  let w = "";
+  if (names.length && S.family === "lumina2") {
+    const odd = names.filter(n => !nl(n));
+    w = "LoRAs must match the model family: use Lumina 2 (Neta) LoRAs here; SDXL / Illustrious LoRAs won't work." + (odd.length ? ` Check: ${odd.join(", ")}` : "");
+  } else if (names.some(nl)) w = `"${names.find(nl)}" looks like a Lumina LoRA; it won't work with SDXL models.`;
+  $("#loraWarn").textContent = w; $("#loraWarn").classList.toggle("hidden", !w);
+}
+async function changeFamily() {
+  const name = $("#model").value, v = $("#family").value;
+  if (!name) return;
+  try {
+    const r = await post("/api/model_families", { name, family: v === "auto" ? null : v, loader: modelInfo(name).loader }, "PUT");
+    (S.opts.model_info ||= {})[name] = r;
+  } catch (e) { toast("Couldn't save the family: " + errText(e), true); }
+  syncFamilySelect(); applyFamily(true);
+}
+function fillModels(saved) {
+  const ck = S.opts.checkpoints || [], un = (S.opts.unets || []).filter(u => !ck.includes(u));
+  const opt = n => `<option${n === saved ? " selected" : ""}>${esc(n)}</option>`;
+  $("#model").innerHTML = un.length
+    ? `<optgroup label="Checkpoints">${ck.map(opt).join("")}</optgroup><optgroup label="Diffusion models (split files)">${un.map(opt).join("")}</optgroup>`
+    : ck.map(opt).join("");
+  const pick = (sel, list, key, like) => { const s = store.get(key); fill($(sel), list, list.includes(s) ? s : list.find(x => like.test(x)) || list[0]); };
+  pick("#textEnc", S.opts.text_encoders || [], "arrisa.textenc", /gemma/i);
+  pick("#vaeSel", S.opts.vaes || [], "arrisa.vae", /^ae\b|flux|lumina/i);
+}
+
+// ---------- LoRAs ----------
+function addLora(name = "", strength = 0.8) {
+  if ($("#loras").children.length >= 4) return toast("Max 4 LoRAs");
+  const el = document.createElement("div");
+  el.className = "lora";
+  el.innerHTML = `<div class="top"><select class="ln"><option value="">— pick LoRA —</option>${
+    S.opts.loras.map(l => `<option${l === name ? " selected" : ""}>${esc(l)}</option>`).join("")}</select>
+    <button title="Remove">✕</button></div>
+    <div class="str">Strength <input type="range" min="0" max="1.5" step="0.05" value="${strength}"><span>${strength}</span></div>`;
+  el.querySelector("button").onclick = () => { el.remove(); loraWarn(); };
+  el.querySelector(".ln").onchange = loraWarn;
+  const r = el.querySelector("input"); r.oninput = () => el.querySelector("span").textContent = r.value;
+  $("#loras").append(el);
+  loraWarn();
+}
+const getLoras = () => $$(".lora")
+  .map(l => ({ name: l.querySelector(".ln").value, strength: +l.querySelector("input").value }))
+  .filter(l => l.name);
+
+// ---------- presets ----------
+async function loadPresets() {
+  S.presets = await api("/api/presets").catch(() => ({ styles: [], characters: [], poses: [] }));
+  S.presets.poses = S.presets.poses || [];
+  renderPresets();
+}
+function renderPresets() {
+  const chip = (p, kind) => `<button data-k="${kind}:${esc(p.name)}" class="${S.active.has(kind + ":" + p.name) ? "on" : ""}">${esc(p.name)}</button>`;
+  $("#styles").innerHTML = (S.presets.styles || []).map(p => chip(p, "s")).join("");
+  $("#chars").innerHTML = (S.presets.characters || []).map(p => chip(p, "c")).join("");
+  const groups = {};
+  (S.presets.poses || []).forEach(p => (groups[p.group || "Other"] ||= []).push(p));
+  $("#poseGroups").innerHTML = Object.entries(groups).map(([g, ps]) =>
+    `<div class="poseGroup"><span class="pg">${esc(g)}</span><div class="chips">${ps.map(p => chip(p, "p")).join("")}</div></div>`).join("");
+  const tips = [...S.active].filter(k => k[0] === "p").map(k => findPreset(k)).filter(p => p?.tip).map(p => `${p.name}: ${p.tip}`);
+  $("#poseTip").textContent = tips.join(" "); $("#poseTip").classList.toggle("hidden", !tips.length);
+  $("#activePresets").innerHTML = [...S.active].map(k => `<button data-k="${esc(k)}" class="on">${esc(k.slice(2))} ✕</button>`).join("");
+  $$("[data-k]").forEach(b => b.onclick = () => togglePreset(b.dataset.k));
+}
+function findPreset(key) {
+  const [kind, name] = [key[0], key.slice(2)];
+  const list = kind === "s" ? S.presets.styles : kind === "p" ? S.presets.poses : S.presets.characters;
+  return (list || []).find(p => p.name === name);
+}
+function togglePreset(key) {
+  const p = findPreset(key);
+  if (S.active.has(key)) S.active.delete(key);
+  else {
+    if (key[0] === "p") [...S.active].filter(k => k[0] === "p").forEach(k => S.active.delete(k));
+    S.active.add(key);
+    if (key[0] === "p" && p?.ratio && S.mode === "txt2img" && typeof setRatio === "function" && RATIOS.some(r => r.id === p.ratio)) setRatio(p.ratio, S.tier); (p?.loras || []).forEach(l => addLora(l.name, l.strength ?? 0.8)); }
+  renderPresets();
+}
+function composePrompt() {
+  let pos = $("#prompt").value.trim(), neg = $("#negative").value.trim();
+  const chars = [...S.active].filter(k => k[0] === "c"), styles = [...S.active].filter(k => k[0] === "s");
+  const poseKeys = [...S.active].filter(k => k[0] === "p");
+  const pre = [...chars, ...poseKeys].map(k => findPreset(k)?.prompt).filter(Boolean);
+  const post = styles.map(k => findPreset(k)?.prompt).filter(Boolean);
+  const negs = [...S.active].map(k => findPreset(k)?.negative).filter(Boolean);
+  pos = [...pre, pos, ...post].filter(Boolean).join(", ");
+  neg = [neg, ...negs].filter(Boolean).join(", ");
+  return { pos, neg };
+}
+
+// ---------- modes: txt2img / img2img / inpaint ----------
+function setMode(m) {
+  if (m !== "txt2img" && !S.src) { S.pendingMode = m; $("#srcFile").click(); return; }
+  S.mode = m;
+  $$("#modeTabs button").forEach(b => b.classList.toggle("on", b.dataset.mode === m));
+  $("#ratioSec").classList.toggle("dimmed", m !== "txt2img");
+  $("#ratioNote").classList.toggle("hidden", m === "txt2img");
+  if (m !== "txt2img") setRange("#denoise", m === "inpaint" ? (S.defaults.inpaint_denoise ?? 0.9) : (S.defaults.img2img_denoise ?? 0.6));
+  if (!S.busy) $("#generate").textContent = MODE_LABEL[m];
+  renderSource();
+  renderRegions();
+}
+
+function setSource(src, mode) {     // src: {item} (gallery) or {data, name} (upload)
+  const url = src.item ? imgSrc(src.item) : src.data;
+  const im = new Image();
+  im.onload = () => {
+    S.src = { ...src, url, w: im.naturalWidth || src.item?.width || 1024, h: im.naturalHeight || src.item?.height || 1024, mask: null, maskPaint: null };
+    const m = mode || (S.mode === "txt2img" ? "img2img" : S.mode);
+    if (m !== S.mode) setMode(m); else renderSource();
+    if (m === "inpaint") openMask();
+  };
+  im.onerror = () => toast("Couldn't load that image", true);
+  im.src = url;
+}
+
+function renderSource() {
+  const on = S.mode !== "txt2img" && S.src;
+  $("#srcPanel").classList.toggle("hidden", !on);
+  if (!on) return;
+  $("#srcThumb").src = S.src.url;
+  const where = S.src.item ? `Gallery #${S.src.item.id}` : (S.src.name || "Uploaded image");
+  const out = S.mode === "img2img" ? " → resized to ~1 MP, same shape" : "";
+  $("#srcLabel").textContent = `${where} · ${S.src.w} × ${S.src.h}${out}`;
+  const inp = S.mode === "inpaint";
+  $("#inpOpts").classList.toggle("hidden", !inp);
+  $("#maskEdit").classList.toggle("hidden", !inp);
+  $("#maskState").textContent = inp ? (S.src.mask ? "✓ mask ready" : "no mask yet") : "";
+}
+
+function clearSource() { S.src = null; setMode("txt2img"); }
+
+async function pickSourceFile(f) {
+  if (!f || !f.type.startsWith("image/")) return;
+  const mode = S.pendingMode || (S.mode === "txt2img" ? "img2img" : S.mode);
+  S.pendingMode = null;
+  setSource({ data: await fileToDataURL(f), name: f.name }, mode);
+}
+
+// ---------- pose (ControlNet) ----------
+async function setPose(f) {
+  if (!f || !f.type.startsWith("image/")) return;
+  S.pose = await fileToDataURL(f);
+  $("#posePreview").src = S.pose;
+  $("#poseWrap").classList.remove("hidden"); $("#poseDrop").classList.add("hidden");
+  $("#poseOn").checked = true; $("#poseBox").classList.remove("hidden");
+}
+function clearPose() {
+  S.pose = null; $("#posePreview").removeAttribute("src");
+  $("#poseWrap").classList.add("hidden"); $("#poseDrop").classList.remove("hidden");
+}
+
+// ---------- generate ----------
+async function generate() {
+  if (S.busy) return;
+  const model = $("#model").value;
+  if (!model) return toast("Pick a model first", true);
+  const { pos, neg } = composePrompt();
+  const regs = regionsActive() ? regionBody() : null;
+  if (regs && !regs.regions.some(r => r.prompt)) return toast("Write at least one region prompt, or switch Regions off", true);
+  if (!pos && !regs) return toast("Write a prompt first", true);
+  store.set("arrisa.model", model);
+  const batch = +$("#batch").value;
+  const mi = modelInfo(model);
+  const body = {
+    prompt: pos, negative: neg, model, family: S.family, loader: mi.loader || "checkpoint", loras: getLoras(),
+    width: S.size[0], height: S.size[1], seed: +$("#seed").value,
+    steps: +$("#steps").value, cfg: +$("#cfg").value,
+    sampler: $("#sampler").value || S.defaults.sampler,
+    scheduler: $("#scheduler").value || S.defaults.scheduler,
+    batch, quality_prefix: $("#qprefix").checked,
+  };
+  if (regs) body.regions = regs;
+  if (mi.loader === "unet") { body.text_encoder = $("#textEnc").value || null; body.vae = $("#vaeSel").value || null; }
+  if ($("#faceOn").checked) { body.face = true; body.face_denoise = +$("#faceDn").value; }
+  if ($("#handOn").checked) { body.hands = true; body.hand_denoise = +$("#handDn").value; }
+  if ($("#poseOn").checked) {
+    if (!S.pose) return toast("Add a pose reference, or switch Pose off", true);
+    const cn = $("#poseModel").value;
+    if (!cn) return toast("No ControlNet model found (models/controlnet)", true);
+    store.set("arrisa.cn", cn);
+    body.controlnet = { image_b64: S.pose, model: cn, strength: +$("#poseStr").value,
+                        end: +$("#poseEnd").value, preprocess: $("#posePre").checked };
+  }
+  let url = "/api/generate", aspect = S.size;
+  if (S.mode !== "txt2img") {
+    if (!S.src) return setMode(S.mode);
+    Object.assign(body, S.src.item ? { source_id: S.src.item.id } : { image_b64: S.src.data });
+    body.denoise = +$("#denoise").value;
+    aspect = [S.src.w, S.src.h];
+    url = "/api/img2img";
+    if (S.mode === "inpaint") {
+      if (!S.src.mask) { toast("Paint the area to change first"); return openMask(); }
+      Object.assign(body, { mask_b64: S.src.mask, grow: +$("#grow").value, inpaint_mode: $("#inpMode").value });
+      url = "/api/inpaint";
+    }
+  }
+  try {
+    setBusy(true, batch, aspect);
+    const job = await post(url, body);
+    await track(job.id, batch);
+  } catch (e) { toast(`${MODE_LABEL[S.mode]} failed: ` + e.message, true); }
+  finally { setBusy(false); }
+}
+
+function setBusy(on, n = 1, aspect = S.size) {
+  S.busy = on; $("#generate").disabled = on;
+  $("#generate").textContent = on ? "Working…" : MODE_LABEL[S.mode];
+  $("#progress").classList.toggle("hidden", !on);
+  $$(".card.pending").forEach(c => c.remove());
+  if (on) {
+    $("#bar").style.width = "0"; $("#progText").textContent = "Queued…";
+    for (let i = 0; i < n; i++) {
+      const c = document.createElement("div"); c.className = "card pending"; c.textContent = "✦";
+      c.style.aspectRatio = `${aspect[0]}/${aspect[1]}`;
+      $("#gallery").prepend(c);
+    }
+  }
+}
+
+async function track(id, total) {
+  let shown = 0;
+  while (true) {
+    const j = await api(`/api/jobs/${id}`);
+    const done = j.image_ids.length;
+    $("#bar").style.width = `${(done / total) * 100}%`;
+    $("#progText").textContent = j.state === "queued" ? "Queued…" : `Rendering ${j.progress}`;
+    for (; shown < done; shown++) {
+      const item = await api(`/api/gallery/${j.image_ids[shown]}`);
+      document.querySelector(".card.pending")?.remove();
+      $("#gallery").prepend(card(item));
+    }
+    if (j.state === "error") throw new Error(j.error);
+    if (j.state === "done") return j;
+    await new Promise(r => setTimeout(r, 700));
+  }
+}
+
+async function runSingle(url, body, it, doneMsg) {   // one-image jobs: upscale, face / hand fix
+  if (S.busy) return toast("Wait for the current job to finish");
+  setBusy(true, 1, [it.width || 2, it.height || 3]);
+  try { const job = await post(url, body); await track(job.id, 1); toast(doneMsg); }
+  finally { setBusy(false); }
+}
+
+// ---------- gallery ----------
+function card(it) {
+  S.items[it.id] = it;
+  const c = document.createElement("div");
+  c.className = "card"; c.dataset.id = it.id;
+  c.innerHTML = `<img loading="lazy" src="${imgSrc(it)}" alt="">
+    ${BADGE[it.kind] ? `<span class="badge k-${it.kind}">${BADGE[it.kind]}</span>` : ""}
+    ${it.favorite ? '<span class="fav">★</span>' : ""}
+    <div class="ov"><button data-a="fav" title="Favorite">${it.favorite ? "★" : "☆"}</button>
+    <button data-a="remix" title="Remix">↻</button><button data-a="img2img" title="Image → Image">⇄</button>
+    <button data-a="inpaint" title="Inpaint">🖌</button><button data-a="face" title="Fix face">☺</button><button data-a="hands" title="Fix hands">✋</button>
+    <button data-a="upscale" title="Upscale">⤢</button><button data-a="i2p" title="Image to prompt">✎</button>
+    <button data-a="album" title="Add to album">📁</button>
+    <button data-a="download" title="Download">⬇</button><button data-a="delete" title="Delete">🗑</button></div>`;
+  c.onclick = e => {
+    const b = e.target.closest("button"), a = b?.dataset.a;
+    if (a) { e.stopPropagation(); act(a, it, c, b); } else openLightbox(S.items[it.id] || it);
+  };
+  return c;
+}
+
+let searchTimer;
+async function loadGallery(reset) {
+  if (reset) { S.offset = 0; $("#gallery").innerHTML = ""; }
+  const q = new URLSearchParams({ q: $("#search").value, model: $("#fModel").value,
+    favorites: $("#fFav").checked, album: $("#fAlbum").value || 0, kind: $("#fKind").value,
+    limit: 60, offset: S.offset });
+  try {
+    const items = await api(`/api/gallery?${q}`);
+    items.forEach(i => $("#gallery").append(card(i)));
+    S.offset += items.length;
+    $("#more").classList.toggle("hidden", items.length < 60);
+  } catch (e) { toast("Gallery error: " + e.message, true); }
+}
+
+async function act(a, it, cardEl, btn) {
+  try {
+    if (a === "fav") {
+      it.favorite = !it.favorite;
+      await api(`/api/gallery/${it.id}/favorite?fav=${it.favorite}`, { method: "POST" });
+      cardEl?.replaceWith(card(it));
+      if (S.current?.id === it.id) renderLightbox(it);
+    } else if (a === "remix") {
+      remix(it); closeLightbox();
+    } else if (a === "img2img" || a === "inpaint") {
+      closeLightbox(); setSource({ item: it }, a); toTop();
+      if (a === "img2img") toast("Source set. Adjust the prompt and denoise, then Transform.");
+    } else if (a === "face") {
+      await runSingle(`/api/gallery/${it.id}/face`, { denoise: +$("#faceDn").value }, it, "Face fixed ✦");
+    } else if (a === "hands") {
+      await runSingle(`/api/gallery/${it.id}/hands`, { denoise: +$("#handDn").value }, it, "Hands fixed ✦");
+    } else if (a === "upscale") {
+      await runSingle(`/api/gallery/${it.id}/upscale`, { upscaler: $("#upscaler").value || S.defaults.upscaler },
+                      { width: it.width * 2, height: it.height * 2 }, "Upscaled ✦");
+    } else if (a === "album") {
+      albumMenu(it, btn || cardEl);
+    } else if (a === "i2p") {
+      closeLightbox(); img2prompt({ item: it });
+    } else if (a === "download") {
+      const l = document.createElement("a"); l.href = imgSrc(it);
+      l.download = it.file; l.click();
+    } else if (a === "delete") {
+      if (!confirm("Delete this image permanently?")) return;
+      await api(`/api/gallery/${it.id}`, { method: "DELETE" });
+      document.querySelector(`.card[data-id="${it.id}"]`)?.remove(); closeLightbox();
+      if (it.albums?.length) loadAlbums();
+    }
+  } catch (e) { toast(e.message, true); }
+}
+
+function toTop() { window.scrollTo(0, 0); $("main").scrollTo(0, 0); }
+
+function remix(it) {
+  if ([...$("#model").options].some(o => o.value === it.model) && $("#model").value !== it.model) {
+    $("#model").value = it.model; syncFamilySelect(); applyFamily();     // before the settings below, so they win
+  }
+  let p = it.prompt || "";
+  const qp = S.defaults.quality_prefix || "";
+  if (qp && p.startsWith(qp)) { p = p.slice(qp.length); $("#qprefix").checked = true; }
+  else $("#qprefix").checked = false;
+  $("#prompt").value = p; $("#negative").value = remixRegions(it.extra || {}, it.negative || "");
+  S.active.clear(); renderPresets();
+  if ([...$("#model").options].some(o => o.value === it.model)) $("#model").value = it.model;
+  $("#loras").innerHTML = ""; (it.loras || []).forEach(l => addLora(l.name, l.strength));
+  $("#steps").value = it.steps; $("#cfg").value = it.cfg; $("#seed").value = it.seed;
+  if (it.sampler) $("#sampler").value = it.sampler;
+  if (it.scheduler) $("#scheduler").value = it.scheduler;
+  const x = it.extra || {};
+  $("#faceOn").checked = !!x.face; if (x.face_denoise) setRange("#faceDn", x.face_denoise);
+  $("#handOn").checked = !!x.hands; if (x.hand_denoise) setRange("#handDn", x.hand_denoise);
+  if (x.controlnet) { setRange("#poseStr", x.controlnet.strength ?? 0.8); setRange("#poseEnd", x.controlnet.end ?? 1); }
+  if (it.kind === "gen" || it.kind === "upscale") {
+    const w = it.kind === "upscale" ? it.width / 2 : it.width, h = it.kind === "upscale" ? it.height / 2 : it.height;
+    S.size = [w, h];
+    [S.ratio, S.tier] = matchSize(w, h); S.orient = null; renderRatios();
+  }
+  toTop();
+  toast(x.controlnet ? "Settings loaded (re-add the pose image to reuse it). Seed is fixed; set -1 for variations."
+                     : "Settings loaded. Seed is fixed; set it to -1 for new variations.");
+}
+
+// ---------- lightbox ----------
+function openLightbox(it) { S.current = it; renderLightbox(it); $("#lightbox").classList.remove("hidden"); }
+// ---------- browse + full-screen viewer ----------
+const galleryIds = () => $$("#gallery .card[data-id]").map(c => +c.dataset.id);
+function navInfo() {
+  const ids = galleryIds(), i = S.current ? ids.indexOf(S.current.id) : -1;
+  return { ids, i };
+}
+function updateNav() {
+  const { ids, i } = navInfo(), more = !$("#more").classList.contains("hidden");
+  const txt = i >= 0 ? `${i + 1} / ${ids.length}${more ? "+" : ""}` : "";
+  $("#lbCount").textContent = txt; $("#vCount").textContent = txt;
+  const noPrev = i <= 0, noNext = i < 0 || (i >= ids.length - 1 && !more);
+  ["#lbPrev", "#vPrev"].forEach(s => $(s).classList.toggle("off", noPrev));
+  ["#lbNext", "#vNext"].forEach(s => $(s).classList.toggle("off", noNext));
+}
+let navBusy = false;
+async function step(d) {
+  if (!S.current || navBusy) return;
+  let { ids, i } = navInfo();
+  if (i < 0) return;
+  let j = i + d;
+  if (j >= ids.length && !$("#more").classList.contains("hidden")) {
+    navBusy = true;
+    try { await loadGallery(false); } finally { navBusy = false; }
+    ids = galleryIds();
+  }
+  if (j < 0 || j >= ids.length) return;
+  const it = S.items[ids[j]];
+  if (!it) return;
+  S.current = it; renderLightbox(it);
+  if (!$("#viewer").classList.contains("hidden")) { $("#vImg").src = imgSrc(it); }
+  document.querySelector(`#gallery .card[data-id="${it.id}"]`)?.scrollIntoView({ block: "nearest" });
+  updateNav();
+}
+const V = { z: 1, fit: 1, x: 0, y: 0, drag: null };
+function vApply() {
+  $("#vImg").style.transform = `translate(${V.x}px, ${V.y}px) scale(${V.z})`;
+  const pct = Math.round(V.z * 100);
+  $("#vZoom").textContent = Math.abs(V.z - V.fit) < 0.001 ? `Fit · ${pct}%` : `${pct}%`;
+  $("#vStage").classList.toggle("zoomed", V.z > V.fit + 0.001);
+}
+function vFit() {
+  const img = $("#vImg"), st = $("#vStage");
+  const w = img.naturalWidth || 1, h = img.naturalHeight || 1;
+  V.fit = Math.min(st.clientWidth / w, st.clientHeight / h, 1);
+  V.z = V.fit; V.x = (st.clientWidth - w * V.z) / 2; V.y = (st.clientHeight - h * V.z) / 2; vApply();
+}
+function vZoomAt(nz, cx, cy) {
+  const img = $("#vImg"), st = $("#vStage");
+  nz = Math.max(V.fit * 0.5, Math.min(8, nz));
+  if (cx === undefined) { cx = st.clientWidth / 2; cy = st.clientHeight / 2; }
+  V.x = cx - (cx - V.x) * (nz / V.z); V.y = cy - (cy - V.y) * (nz / V.z); V.z = nz;
+  if (nz <= V.fit + 0.001) return vFit();
+  vApply();
+}
+function openViewer() {
+  if (!S.current) return;
+  const img = $("#vImg");
+  img.onload = vFit;
+  img.src = imgSrc(S.current);
+  $("#viewer").classList.remove("hidden");
+  if (img.complete && img.naturalWidth) vFit();
+  updateNav();
+}
+function closeViewer() { $("#viewer").classList.add("hidden"); }
+function bindViewer() {
+  $("#lbImg").onclick = openViewer;
+  $("#lbPrev").onclick = e => { e.stopPropagation(); step(-1); };
+  $("#lbNext").onclick = e => { e.stopPropagation(); step(1); };
+  $("#vPrev").onclick = () => step(-1);
+  $("#vNext").onclick = () => step(1);
+  $("#vIn").onclick = () => vZoomAt(V.z * 1.25);
+  $("#vOut").onclick = () => vZoomAt(V.z / 1.25);
+  $("#vFit").onclick = vFit;
+  $("#vReal").onclick = () => vZoomAt(1);
+  $("#vBack").onclick = closeViewer;
+  const st = $("#vStage");
+  st.addEventListener("wheel", e => {
+    e.preventDefault(); const r = st.getBoundingClientRect();
+    vZoomAt(V.z * (e.deltaY < 0 ? 1.15 : 1 / 1.15), e.clientX - r.left, e.clientY - r.top);
+  }, { passive: false });
+  st.ondblclick = e => {
+    const r = st.getBoundingClientRect();
+    if (V.z > V.fit + 0.001) vFit(); else vZoomAt(Math.max(V.fit * 2.5, 1), e.clientX - r.left, e.clientY - r.top);
+  };
+  st.onpointerdown = e => { V.drag = { x: e.clientX - V.x, y: e.clientY - V.y, moved: false }; st.setPointerCapture(e.pointerId); };
+  st.onpointermove = e => { if (!V.drag || V.z <= V.fit + 0.001) return; V.drag.moved = true;
+    V.x = e.clientX - V.drag.x; V.y = e.clientY - V.drag.y; vApply(); };
+  st.onpointerup = st.onpointercancel = () => { V.drag = null; };
+  st.onclick = e => { if (e.target === st && V.z <= V.fit + 0.001) closeViewer(); };
+  window.addEventListener("resize", () => { if (!$("#viewer").classList.contains("hidden")) vFit(); });
+}
+const typing = e => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
+
+function closeLightbox() { closeViewer(); $("#lightbox").classList.add("hidden"); S.current = null; hideAlbumMenu(); }
+function renderLightbox(it) {
+  setTimeout(updateNav);
+  $("#lbImg").src = imgSrc(it);
+  const f = (k, v) => v === undefined || v === null || v === "" ? "" : `<div><b>${k}</b><p>${esc(v)}</p></div>`;
+  const x = it.extra || {};
+  const cn = x.controlnet ? `${x.controlnet.model} @ ${x.controlnet.strength}${x.controlnet.preprocess === false ? " (skeleton)" : ""}` : "";
+  const src = x.source === "upload" ? "Uploaded image" : it.parent_id ? `Gallery #${it.parent_id}` : "";
+  $("#lbInfo").innerHTML = f("Type", KIND[it.kind] || it.kind) + f(x.regions ? "Shared scene" : "Prompt", it.prompt) +
+    f("Regions", regionsSummary(x.regions)) + f("Negative", it.negative) + f("Model", it.model) +
+    f("Engine", x.family && x.family !== "sdxl" ? famLabel(x.family) + (x.loader === "unet" ? `\n${x.text_encoder || ""} · ${x.vae || ""}` : "") : "") +
+    f("LoRAs", (it.loras || []).map(l => `${l.name} @ ${l.strength ?? 0.8}`).join("\n")) +
+    f("Size", `${it.width} × ${it.height}`) + f("Seed", it.seed) +
+    f("Steps / CFG", `${it.steps} / ${it.cfg}`) + f("Sampler", `${it.sampler} · ${it.scheduler}`) +
+    f("Source", src) + f("Denoise", x.denoise) +
+    f("Mask", x.grow !== undefined ? `grow ${x.grow}px · ${x.inpaint_mode || "blend"}` : "") +
+    f("Pose", cn) + f("Face fix", x.face ? `denoise ${x.face_denoise ?? ""}` : "") +
+    f("Hand fix", x.hands ? `denoise ${x.hand_denoise ?? ""}` : "") +
+    f("Created", new Date(it.created * 1000).toLocaleString());
+  $('.lbBtns [data-act="fav"]').textContent = it.favorite ? "★ Favorited" : "☆ Favorite";
+  renderLbAlbums(it);
+}
+function renderLbAlbums(it) {
+  const names = (it.albums || []).map(id => S.albums.find(a => a.id === id)).filter(Boolean);
+  $("#lbAlbums").innerHTML = names.map(a => `<button data-rm="${a.id}" title="Remove from album">${esc(a.name)} ✕</button>`).join("") +
+    `<button class="add" data-addal>+ Add</button>`;
+  $$("#lbAlbums [data-rm]").forEach(b => b.onclick = () => toggleAlbum(it, +b.dataset.rm, false));
+  $("#lbAlbums [data-addal]").onclick = e => albumMenu(it, e.currentTarget);
+}
+
+// ---------- albums ----------
+async function loadAlbums() {
+  S.albums = await api("/api/albums").catch(() => []);
+  const sel = $("#fAlbum"), cur = sel.value;
+  sel.innerHTML = '<option value="">All images</option>' +
+    S.albums.map(a => `<option value="${a.id}">📁 ${esc(a.name)} (${a.count})</option>`).join("");
+  if (S.albums.some(a => String(a.id) === cur)) sel.value = cur;
+  else if (cur) { sel.value = ""; loadGallery(true); }
+  if (!$("#albumModal").classList.contains("hidden")) renderAlbumModal();
+  if (S.current) renderLbAlbums(S.current);
+}
+
+async function toggleAlbum(it, albumId, on) {
+  try {
+    if (on) await post(`/api/albums/${albumId}/images`, { image_ids: [it.id] });
+    else await api(`/api/albums/${albumId}/images/${it.id}`, { method: "DELETE" });
+    it.albums = on ? [...new Set([...(it.albums || []), albumId])] : (it.albums || []).filter(x => x !== albumId);
+    if (!on && String(albumId) === $("#fAlbum").value) document.querySelector(`.card[data-id="${it.id}"]`)?.remove();
+    const a = S.albums.find(x => x.id === albumId);
+    toast(on ? `Added to ${a?.name ?? "album"}` : `Removed from ${a?.name ?? "album"}`);
+    await loadAlbums();
+    if (!$("#albumMenu").classList.contains("hidden") && S.menuItem === it) albumMenu(it);
+  } catch (e) { toast(e.message, true); }
+}
+
+async function createAlbum(name) {
+  name = (name || "").trim();
+  if (!name) return null;
+  try { const a = await post("/api/albums", { name }); await loadAlbums(); return a; }
+  catch (e) { toast(e.message.includes("already exists") ? "That album already exists" : e.message, true); return null; }
+}
+
+function albumMenu(it, anchor) {
+  const m = $("#albumMenu");
+  S.menuItem = it;
+  m.innerHTML = `<div class="pmTitle">Albums</div>` +
+    (S.albums.length ? S.albums.map(a => `<label class="row"><input type="checkbox" data-al="${a.id}"${(it.albums || []).includes(a.id) ? " checked" : ""}>
+      ${esc(a.name)}<span>${a.count}</span></label>`).join("") : `<div class="hint">No albums yet.</div>`) +
+    `<div class="row"><input id="pmNew" placeholder="New album…" maxlength="60"><button id="pmAdd" class="mini">+</button></div>`;
+  m.querySelectorAll("[data-al]").forEach(cb => cb.onchange = () => toggleAlbum(it, +cb.dataset.al, cb.checked));
+  const add = async () => { const a = await createAlbum($("#pmNew").value); if (a) await toggleAlbum(it, a.id, true); };
+  $("#pmAdd").onclick = add;
+  $("#pmNew").onkeydown = e => { if (e.key === "Enter") add(); };
+  m.classList.remove("hidden");
+  if (anchor) {   // re-renders (after a toggle) keep the current position
+    const r = anchor.getBoundingClientRect();
+    m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + "px";
+    m.style.top = Math.max(8, Math.min(r.bottom + 6, innerHeight - m.offsetHeight - 8)) + "px";
+  }
+}
+function hideAlbumMenu() { $("#albumMenu").classList.add("hidden"); S.menuItem = null; }
+
+function renderAlbumModal() {
+  $("#albumList").innerHTML = S.albums.length ? S.albums.map(a => `<div class="albRow" data-id="${a.id}">
+      ${a.cover ? `<img src="${imgSrc({ file: a.cover })}" alt="">` : '<div class="noCover"></div>'}
+      <input value="${esc(a.name)}" maxlength="60" title="Rename: edit and press Enter">
+      <span class="cnt">${a.count} image${a.count === 1 ? "" : "s"}</span>
+      <button data-v title="Show in gallery">👁</button><button data-d class="danger" title="Delete album (images stay)">🗑</button></div>`).join("")
+    : `<div class="hint">No albums yet. Create one below, then use 📁 on any image.</div>`;
+  $$("#albumList .albRow").forEach(row => {
+    const id = +row.dataset.id, inp = row.querySelector("input"), a = S.albums.find(x => x.id === id);
+    const rename = async () => {
+      const name = inp.value.trim();
+      if (!name || name === a.name) { inp.value = a.name; return; }
+      try { await post(`/api/albums/${id}`, { name }, "PUT"); toast("Album renamed"); await loadAlbums(); }
+      catch (e) { toast(e.message.includes("already exists") ? "That name is taken" : e.message, true); inp.value = a.name; }
+    };
+    inp.onkeydown = e => { if (e.key === "Enter") inp.blur(); };
+    inp.onblur = rename;
+    row.querySelector("[data-v]").onclick = () => { $("#fAlbum").value = id; $("#albumModal").classList.add("hidden"); loadGallery(true); };
+    row.querySelector("[data-d]").onclick = async () => {
+      if (!confirm(`Delete album "${a.name}"? The images stay in your gallery.`)) return;
+      try { await api(`/api/albums/${id}`, { method: "DELETE" }); toast("Album deleted"); await loadAlbums(); }
+      catch (e) { toast(e.message, true); }
+    };
+  });
+}
+
+// ---------- prompt templates ----------
+const PH = /\{([A-Za-z0-9_][A-Za-z0-9_ ]*?)(?:=([^{}]*))?\}/g;
+function tplFields(text) {
+  const seen = new Set(), out = [];
+  for (const m of String(text || "").matchAll(PH)) {
+    const name = m[1].trim();
+    if (!seen.has(name)) { seen.add(name); out.push({ name, default: (m[2] || "").trim() }); }
+  }
+  return out;
+}
+const tidy = s => s.replace(/\s+,/g, ",").replace(/(,\s*){2,}/g, ", ").replace(/\s{2,}/g, " ").replace(/^[\s,]+|[\s,]+$/g, "");
+const tplRender = (text, vals) => tidy(String(text).replace(PH, (m, n, d) => (vals[n.trim()] || "").trim() || (d || "").trim()));
+const tplVals = () => { try { return JSON.parse(store.get("arrisa.tplvals") || "{}"); } catch { return {}; } };
+
+async function loadTemplates() {
+  S.templates = await api("/api/templates").catch(() => []);
+  if (!$("#tplModal").classList.contains("hidden")) renderTplList();
+}
+function openTemplates() {
+  const p = $("#prompt");
+  S.caret = document.activeElement === p || p.selectionStart ? [p.selectionStart, p.selectionEnd] : null;
+  $("#tplModal").classList.remove("hidden");
+  renderTplList();
+  if (S.tpl && S.templates.some(t => t.id === S.tpl.id)) showTpl(S.tpl.id); else showTplPane("empty");
+  $("#tplSearch").focus();
+}
+function renderTplList() {
+  const q = $("#tplSearch").value.toLowerCase();
+  const list = S.templates.filter(t => !q || (t.name + " " + t.category + " " + t.text).toLowerCase().includes(q));
+  $("#tplItems").innerHTML = list.map(t => `<button data-t="${esc(t.id)}" class="${S.tpl?.id === t.id ? "on" : ""}">
+      <span>${esc(t.name)}</span><small>${t.category ? esc(t.category) + " · " : ""}${esc(t.text)}</small></button>`).join("")
+    || `<div class="hint">${S.templates.length ? "No match." : "No templates yet."}</div>`;
+  $$("#tplItems [data-t]").forEach(b => b.onclick = () => showTpl(b.dataset.t));
+}
+function showTplPane(which) {
+  $("#tplEmpty").classList.toggle("hidden", which !== "empty");
+  $("#tplUse").classList.toggle("hidden", which !== "use");
+  $("#tplForm").classList.toggle("hidden", which !== "form");
+}
+function showTpl(id) {
+  const t = S.templates.find(x => x.id === id); if (!t) return;
+  S.tpl = t; renderTplList(); showTplPane("use");
+  $("#tplName").textContent = t.name;
+  const remembered = tplVals();
+  const fields = t.fields || tplFields([t.text, ...(t.regions || [])].join(" "));
+  $("#tplNote").textContent = t.note || ""; $("#tplNote").classList.toggle("hidden", !t.note);
+  $("#tplFields").innerHTML = fields.length ? fields.map(f => `<label class="lbl">${esc(f.name)}
+      <input data-f="${esc(f.name)}" placeholder="${esc(f.default || f.name)}" value="${esc(remembered[f.name] || "")}"
+       ${/character/i.test(f.name) ? 'list="tplChars"' : ""}></label>`).join("") +
+      `<datalist id="tplChars">${(S.presets.characters || []).map(c => `<option value="${esc(c.prompt || c.name)}">${esc(c.name)}</option>`).join("")}</datalist>`
+    : `<div class="hint">This template has no {placeholders}; it inserts as-is.</div>`;
+  $$("#tplFields input").forEach(i => i.oninput = updateTplPreview);
+  updateTplPreview();
+  $("#tplFields input")?.focus();
+}
+function tplValues() {
+  const v = {}; $$("#tplFields [data-f]").forEach(i => v[i.dataset.f] = i.value); return v;
+}
+function updateTplPreview() {
+  if (!S.tpl) return;
+  const v = tplValues(), regs = S.tpl.regions || [], pos = LAYOUTS[S.tpl.layout]?.pos || [];
+  $("#tplPreview").value = tplRender(S.tpl.text, v);
+  $("#tplPreviewRegs").classList.toggle("hidden", !regs.length);
+  $("#tplPreviewRegs").innerHTML = regs.map((r, i) => `<label class="lbl">${esc(POS_LABEL[pos[i]] || "Region " + (i + 1))}
+    <textarea readonly>${esc(tplRender(r, v))}</textarea></label>`).join("");
+}
+function useTemplate(replace) {
+  const t = S.tpl; if (!t) return;
+  const vals = tplValues(), missing = (t.fields || tplFields(t.text)).filter(f => !vals[f.name]?.trim() && !f.default);
+  const regs = (t.regions || []).map(r => tplRender(r, vals)).filter(Boolean);
+  if (missing.length && !confirm(`Leave ${missing.map(f => f.name).join(", ")} empty?`)) return;
+  store.set("arrisa.tplvals", JSON.stringify({ ...tplVals(), ...Object.fromEntries(Object.entries(vals).filter(([, x]) => x.trim())) }));
+  let text = tplRender(t.text, vals), toRegions = false;
+  const p = $("#prompt");
+  if (regs.length && regionsAllowed() && (S.regions.on || confirm("This template has one prompt per character. Switch Regions on and fill them?"))) {
+    const pos = LAYOUTS[LAYOUTS[t.layout] ? t.layout : "left_right"].pos;
+    applyRegionsFromTranslator({ layout: t.layout, shared: text, count_tag: "",
+                                 regions: regs.map((r, i) => ({ position: pos[i], prompt: r })) });
+    toRegions = true;
+  } else if (regs.length) text = joinTags(text, ...regs);
+  if (toRegions) {}                         // applyRegionsFromTranslator already set the shared prompt
+  else if (replace) p.value = text;
+  else {
+    const [s, e] = S.caret || [p.value.length, p.value.length];
+    const before = p.value.slice(0, s).replace(/[\s,]+$/, ""), after = p.value.slice(e).replace(/^[\s,]+/, "");
+    p.value = [before, text, after].filter(Boolean).join(", ");
+  }
+  if (t.negative) { const n = $("#negative"); if (!n.value.includes(t.negative)) n.value = [n.value.trim(), t.negative].filter(Boolean).join(", "); }
+  $("#tplModal").classList.add("hidden");
+  p.focus(); toast(toRegions ? "Template sent to the shared prompt and Regions" : replace ? "Prompt replaced from template" : "Template inserted");
+}
+function editTemplate(t) {
+  S.editing = t || null; showTplPane("form");
+  $("#tfName").value = t?.name || ""; $("#tfCat").value = t?.category || "";
+  $("#tfText").value = t?.text || ""; $("#tfNeg").value = t?.negative || "";
+  $("#tfRegs").value = (t?.regions || []).join("\n"); $("#tfLayout").value = t?.layout || "";
+  $("#tfDelete").classList.toggle("hidden", !t);
+  updateTfFields(); $("#tfName").focus();
+}
+function updateTfFields() {
+  const f = tplFields($("#tfText").value + " " + $("#tfRegs").value);
+  $("#tfFields").innerHTML = f.length ? "Fields: " + f.map(x => `<code>${esc(x.name)}${x.default ? " = " + esc(x.default) : ""}</code>`).join(" ")
+    : "No fields yet. Wrap words in braces to make one: <code>{character}</code>";
+}
+async function saveTemplate() {
+  const body = { name: $("#tfName").value.trim(), category: $("#tfCat").value.trim(),
+                 text: $("#tfText").value.trim(), negative: $("#tfNeg").value.trim(),
+                 regions: $("#tfRegs").value.split("\n").map(s => s.trim()).filter(Boolean).slice(0, 3),
+                 layout: $("#tfLayout").value, note: S.editing?.note || "" };
+  if (!body.name || !body.text) return toast("Give the template a name and some text", true);
+  try {
+    const t = S.editing ? await post(`/api/templates/${S.editing.id}`, body, "PUT") : await post("/api/templates", body);
+    await loadTemplates(); showTpl(t.id); toast("Template saved");
+  } catch (e) { toast(e.message, true); }
+}
+async function deleteTemplate() {
+  const t = S.editing; if (!t || !confirm(`Delete template "${t.name}"?`)) return;
+  try { await api(`/api/templates/${t.id}`, { method: "DELETE" }); S.tpl = null; await loadTemplates(); showTplPane("empty"); toast("Template deleted"); }
+  catch (e) { toast(e.message, true); }
+}
+
+// ---------- inpaint mask painter ----------
+const M = { tool: "brush", size: 40, drawing: false, last: null, undo: [] };
+const maskCtx = () => $("#maskCv").getContext("2d");
+function openMask() {
+  if (!S.src) return toast("Pick a source image first", true);
+  const cv = $("#maskCv"), ctx = maskCtx();
+  $("#maskImg").src = S.src.url;
+  cv.width = S.src.w; cv.height = S.src.h;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  M.undo = [];
+  if (S.src.maskPaint) { const m = new Image(); m.onload = () => ctx.drawImage(m, 0, 0); m.src = S.src.maskPaint; }
+  $("#maskModal").classList.remove("hidden");
+}
+function closeMask() { $("#maskModal").classList.add("hidden"); $("#brushCursor").classList.add("hidden"); M.drawing = false; }
+function maskPos(e) {
+  const cv = $("#maskCv"), r = cv.getBoundingClientRect(), k = cv.width / r.width;
+  return [(e.clientX - r.left) * k, (e.clientY - r.top) * (cv.height / r.height), k];
+}
+function pushUndo() {
+  const cv = $("#maskCv");
+  M.undo.push(maskCtx().getImageData(0, 0, cv.width, cv.height));
+  if (M.undo.length > 10) M.undo.shift();
+}
+function stroke(e) {
+  const [x, y, k] = maskPos(e), ctx = maskCtx(), w = M.size * k;
+  ctx.globalCompositeOperation = M.tool === "eraser" ? "destination-out" : "source-over";
+  ctx.strokeStyle = ctx.fillStyle = "#ec4899"; ctx.lineWidth = w; ctx.lineCap = ctx.lineJoin = "round";
+  ctx.beginPath();
+  if (M.last) { ctx.moveTo(M.last[0], M.last[1]); ctx.lineTo(x, y); ctx.stroke(); }
+  else { ctx.arc(x, y, w / 2, 0, Math.PI * 2); ctx.fill(); }
+  ctx.globalCompositeOperation = "source-over";
+  M.last = [x, y];
+}
+function moveCursor(e) {
+  const c = $("#brushCursor");
+  c.classList.remove("hidden");
+  c.style.width = c.style.height = M.size + "px";
+  c.style.left = (e.clientX - M.size / 2) + "px"; c.style.top = (e.clientY - M.size / 2) + "px";
+  c.style.borderColor = M.tool === "eraser" ? "#f87171" : "#fff";
+}
+function setTool(t) { M.tool = t; $$("#maskToolBtns button").forEach(b => b.classList.toggle("on", b.dataset.tool === t)); }
+function setBrush(v) { M.size = Math.max(4, Math.min(200, +v)); setRange("#brush", M.size); }
+function maskIsEmpty() {
+  const cv = $("#maskCv"), d = maskCtx().getImageData(0, 0, cv.width, cv.height).data;
+  for (let i = 3; i < d.length; i += 16) if (d[i]) return false;
+  return true;
+}
+function exportMask() {   // painted = white (repaint), rest = black; same size as the source image
+  const cv = $("#maskCv"), w = cv.width, h = cv.height;
+  const white = document.createElement("canvas"); white.width = w; white.height = h;
+  const wc = white.getContext("2d");
+  wc.drawImage(cv, 0, 0); wc.globalCompositeOperation = "source-in"; wc.fillStyle = "#fff"; wc.fillRect(0, 0, w, h);
+  const out = document.createElement("canvas"); out.width = w; out.height = h;
+  const oc = out.getContext("2d");
+  oc.fillStyle = "#000"; oc.fillRect(0, 0, w, h); oc.drawImage(white, 0, 0);
+  return out.toDataURL("image/png");
+}
+function invertMask() {
+  const cv = $("#maskCv"), ctx = maskCtx();
+  pushUndo();
+  const tmp = document.createElement("canvas"); tmp.width = cv.width; tmp.height = cv.height;
+  tmp.getContext("2d").drawImage(cv, 0, 0);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.fillStyle = "#ec4899"; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.globalCompositeOperation = "destination-out"; ctx.drawImage(tmp, 0, 0);
+  ctx.globalCompositeOperation = "source-over";
+}
+function bindMask() {
+  const cv = $("#maskCv");
+  cv.onpointerdown = e => { e.preventDefault(); cv.setPointerCapture(e.pointerId); pushUndo(); M.drawing = true; M.last = null; stroke(e); };
+  cv.onpointermove = e => { moveCursor(e); if (M.drawing) stroke(e); };
+  cv.onpointerup = cv.onpointercancel = () => { M.drawing = false; M.last = null; };
+  cv.onpointerleave = () => { if (!M.drawing) $("#brushCursor").classList.add("hidden"); };
+  $$("#maskToolBtns button").forEach(b => b.onclick = () => setTool(b.dataset.tool));
+  $("#brush").oninput = () => setBrush($("#brush").value);
+  $("#maskUndo").onclick = () => { const s = M.undo.pop(); if (s) maskCtx().putImageData(s, 0, 0); };
+  $("#maskClear").onclick = () => { pushUndo(); maskCtx().clearRect(0, 0, cv.width, cv.height); };
+  $("#maskInvert").onclick = invertMask;
+  $("#maskCancel").onclick = closeMask;
+  $("#maskDone").onclick = () => {
+    if (maskIsEmpty()) return toast("Paint over the area you want to change first", true);
+    S.src.maskPaint = cv.toDataURL("image/png");
+    S.src.mask = exportMask();
+    closeMask(); renderSource(); toast("Mask ready. Describe what goes there, then Inpaint.");
+    $("#prompt").focus();
+  };
+  $("#maskEdit").onclick = openMask;
+  document.addEventListener("keydown", e => {
+    if ($("#maskModal").classList.contains("hidden") || e.target.matches("input,textarea")) return;
+    if (e.key === "b" || e.key === "B") setTool("brush");
+    else if (e.key === "e" || e.key === "E") setTool("eraser");
+    else if (e.key === "[") setBrush(M.size - 8);
+    else if (e.key === "]") setBrush(M.size + 8);
+    else if (e.key === "z" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $("#maskUndo").click(); }
+  });
+}
+
+// ---------- image to prompt ----------
+async function img2prompt(src) {   // src: {file: File} or {item: galleryItem}
+  const mode = $("#i2pMode").value;
+  const m = $("#i2pModal"); m.classList.remove("hidden");
+  $("#i2pCap").value = ""; $("#i2pTags").value = "";
+  $("#i2pCapWrap").classList.toggle("hidden", mode === "tags");
+  $("#i2pTagWrap").classList.toggle("hidden", mode === "caption");
+  $("#i2pStatus").textContent = "Reading image… (first run downloads/loads the tagger, give it a moment)";
+  $("#i2pUse").disabled = $("#i2pAppend").disabled = true;
+  try {
+    let r;
+    if (src.file) {
+      const data = await fileToDataURL(src.file);
+      $("#i2pImg").src = data;
+      r = await post("/api/img2prompt", { mode, image_b64: data });
+    } else {
+      $("#i2pImg").src = imgSrc(src.item);
+      r = await post(`/api/gallery/${src.item.id}/img2prompt`, { mode });
+    }
+    $("#i2pCap").value = r.caption || ""; $("#i2pTags").value = r.tags || "";
+    $("#i2pStatus").textContent = "Done. Edit below, then use it.";
+    $("#i2pUse").disabled = $("#i2pAppend").disabled = false;
+  } catch (e) { $("#i2pStatus").textContent = "Failed: " + e.message; }
+}
+function i2pText() {
+  return [$("#i2pCap").value.trim().replace(/\.$/, ""), $("#i2pTags").value.trim()]
+    .filter((v, i) => v && !(i === 0 ? $("#i2pCapWrap") : $("#i2pTagWrap")).classList.contains("hidden")).join(", ");
+}
+function bindI2P() {
+  $("#i2pBtn").onclick = () => $("#i2pFile").click();
+  $("#i2pFile").onchange = e => { const f = e.target.files[0]; if (f) img2prompt({ file: f }); e.target.value = ""; };
+  const bar = $("#promptBar");
+  bar.ondragover = e => { e.preventDefault(); bar.classList.add("drop"); };
+  bar.ondragleave = () => bar.classList.remove("drop");
+  bar.ondrop = e => { e.preventDefault(); bar.classList.remove("drop");
+    const f = [...e.dataTransfer.files].find(f => f.type.startsWith("image/")); if (!f) return;
+    // in Image → Image / Inpaint mode a dropped image becomes the source; otherwise Image → Prompt
+    if (S.mode !== "txt2img") pickSourceFile(f); else img2prompt({ file: f }); };
+  document.addEventListener("paste", e => {
+    if (!$("#maskModal").classList.contains("hidden")) return;
+    const f = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith("image/"));
+    if (f) { e.preventDefault(); img2prompt({ file: f }); } });
+  $("#i2pCancel").onclick = () => $("#i2pModal").classList.add("hidden");
+  $("#i2pUse").onclick = () => { $("#prompt").value = i2pText(); $("#i2pModal").classList.add("hidden"); toast("Prompt replaced"); };
+  $("#i2pAppend").onclick = () => { const p = $("#prompt").value.trim();
+    $("#prompt").value = [p, i2pText()].filter(Boolean).join(", "); $("#i2pModal").classList.add("hidden"); toast("Added to prompt"); };
+}
+
+
+// ---------- regional prompting ----------
+const LAYOUTS = {
+  left_right: { name: "Left / Right", pos: ["left", "right"] },
+  left_middle_right: { name: "Left / Middle / Right", pos: ["left", "middle", "right"] },
+  top_bottom: { name: "Top / Bottom", pos: ["top", "bottom"] },
+};
+const PROMPT_PH = "Describe your image… (Ctrl+Enter to generate)";
+const blankRegion = () => ({ prompt: "", strength: 1, negative: "" });
+function loadRegions() {
+  let r = {};
+  try { r = JSON.parse(store.get("arrisa.regions") || "{}"); } catch {}
+  const items = Array.from({ length: 3 }, (_, i) => ({ ...blankRegion(), ...((r.items || [])[i] || {}) }));
+  return { on: !!r.on, layout: LAYOUTS[r.layout] ? r.layout : "left_right", overlap: r.overlap ?? (S.defaults.region_overlap ?? 0.1), items };
+}
+const saveRegions = () => store.set("arrisa.regions", JSON.stringify(S.regions));
+function famSupports(k) { return famDefs()[S.family]?.supports?.[k] !== false; }
+function regionsAllowed() { return S.mode !== "inpaint" && famSupports("regions"); }
+function regionsActive() { return !!S.regions?.on && regionsAllowed(); }
+function renderRegions(rebuild = false) {
+  if (!S.regions) return;                  // before bindRegions()
+  const R = S.regions, L = LAYOUTS[R.layout], act = regionsActive();
+  $("#regOn").checked = R.on;
+  $("#regBox").classList.toggle("hidden", !R.on);
+  $$("#regLayouts button").forEach(b => b.classList.toggle("on", b.dataset.layout === R.layout));
+  $("#regOverlap").value = R.overlap; $("#regOverlapVal").textContent = Math.round(R.overlap * 100) + "%";
+  $("#promptRow").classList.toggle("regions", act);
+  $("#sharedLabel").classList.toggle("hidden", !act);
+  $("#prompt").placeholder = act ? "Shared scene: count tags (2girls), background, lighting, style, interactions (arm hug, holding hands)…" : PROMPT_PH;
+  const box = $("#regionBoxes");
+  box.classList.toggle("hidden", !act);
+  box.style.gridTemplateColumns = R.layout === "top_bottom" ? "1fr" : `repeat(${L.pos.length}, minmax(0, 1fr))`;
+  if (act && (rebuild || box.dataset.layout !== R.layout)) renderRegionCards();
+  const why = !R.on || act ? "" : S.mode === "inpaint" ? "Regions are paused in Inpaint mode." : "This model family doesn't support regions (SDXL tag models only).";
+  $("#regWarn").textContent = why; $("#regWarn").classList.toggle("hidden", !why);
+  if (!$("#trModal").classList.contains("hidden")) $("#trToRegions").classList.toggle("hidden", !canSendRegions());
+}
+function renderRegionCards() {
+  const R = S.regions, L = LAYOUTS[R.layout], box = $("#regionBoxes");
+  box.dataset.layout = R.layout;
+  box.innerHTML = L.pos.map((pos, i) => { const it = R.items[i]; return `<div class="regCard p-${pos}" data-i="${i}">
+    <div class="plabel">${POS_LABEL[pos]}<span class="rstr" title="How strongly this region's prompt applies (1 = normal)">×
+      <input type="range" min="0.2" max="2" step="0.05" value="${it.strength}"><b>${(+it.strength).toFixed(2)}</b></span></div>
+    <textarea class="rp" placeholder="${pos} character: name (series), hair, outfit, own pose and expression">${esc(it.prompt)}</textarea>
+    <input class="rneg" placeholder="Region negative (added to the main negative)" value="${esc(it.negative)}"></div>`; }).join("");
+  $$("#regionBoxes .regCard").forEach(cd => {
+    const it = R.items[+cd.dataset.i], rng = cd.querySelector("input[type=range]");
+    cd.querySelector(".rp").oninput = e => { it.prompt = e.target.value; saveRegions(); };
+    cd.querySelector(".rp").onkeydown = e => { if (e.key === "Enter" && e.ctrlKey) generate(); };
+    cd.querySelector(".rneg").oninput = e => { it.negative = e.target.value; saveRegions(); };
+    rng.oninput = () => { it.strength = +rng.value; cd.querySelector(".rstr b").textContent = (+rng.value).toFixed(2); saveRegions(); };
+  });
+}
+function setRegionsOn(on) { S.regions.on = on; saveRegions(); renderRegions(); }
+function setLayout(l) { if (!LAYOUTS[l]) return; S.regions.layout = l; saveRegions(); renderRegions(true); }
+function regionBody() {
+  const R = S.regions, n = LAYOUTS[R.layout].pos.length;
+  return { layout: R.layout, overlap: +R.overlap,
+           regions: R.items.slice(0, n).map(x => ({ prompt: x.prompt.trim(), strength: +x.strength, negative: x.negative.trim() })) };
+}
+function applyRegionsFromTranslator(r) {      // r: {count_tag, shared, regions:[{position, prompt}], layout}
+  const R = S.regions;
+  R.on = true; if (LAYOUTS[r.layout]) R.layout = r.layout;
+  LAYOUTS[R.layout].pos.forEach((pos, i) => {
+    const m = (r.regions || []).find(x => x.position === pos) || (r.regions || [])[i];
+    R.items[i] = { ...R.items[i], prompt: m?.prompt || "", negative: "" };
+  });
+  $("#prompt").value = joinTags(r.count_tag, r.shared);
+  saveRegions(); renderRegions(true);
+}
+function regionsSummary(rg) {
+  if (!rg) return "";
+  const L = LAYOUTS[rg.layout];
+  return `${L?.name || rg.layout} · overlap ${Math.round((rg.overlap ?? 0.1) * 100)}%\n` + (rg.regions || []).map((r, i) => r.prompt
+    ? `${POS_LABEL[L?.pos[i]] || "Region " + (i + 1)}${+r.strength !== 1 ? ` ×${r.strength}` : ""}: ${r.prompt}${r.negative ? `  (negative: ${r.negative})` : ""}` : "")
+    .filter(Boolean).join("\n");
+}
+function remixRegions(x, negative) {    // returns the negative without the region negatives the backend appended
+  const R = S.regions, rg = x.regions;
+  if (!rg || !LAYOUTS[rg.layout]) { R.on = false; saveRegions(); renderRegions(); return negative; }
+  R.on = true; R.layout = rg.layout; R.overlap = rg.overlap ?? 0.1;
+  R.items = Array.from({ length: 3 }, (_, i) => ({ ...blankRegion(), ...((rg.regions || [])[i] || {}) }));
+  const extra = new Set(R.items.flatMap(r => (r.negative || "").split(",").map(s => s.trim().toLowerCase()).filter(Boolean)));
+  saveRegions(); renderRegions(true);
+  return (negative || "").split(",").map(s => s.trim()).filter(s => s && !extra.has(s.toLowerCase())).join(", ");
+}
+function bindRegions() {
+  S.regions = loadRegions();
+  $("#regOn").onchange = () => setRegionsOn($("#regOn").checked);
+  $$("#regLayouts button").forEach(b => b.onclick = () => setLayout(b.dataset.layout));
+  $("#regOverlap").oninput = () => { S.regions.overlap = +$("#regOverlap").value; $("#regOverlapVal").textContent = Math.round(S.regions.overlap * 100) + "%"; saveRegions(); };
+  renderRegions(true);
+}
+
+// ---------- prompt translator (local LLM via Ollama) ----------
+const errText = e => { try { return JSON.parse(e.message).detail || e.message; } catch { return e.message; } };
+const POS_LABEL = { left: "◧ Left", middle: "▥ Middle", right: "◨ Right", top: "⬒ Top", bottom: "⬓ Bottom" };
+const TR_POS = { left_right: ["left", "right"], left_middle_right: ["left", "middle", "right"], top_bottom: ["top", "bottom"] };
+const T = { target: "tags", res: null, busy: false, sel: null, layout: "left_right" };
+const trModel = () => store.get("arrisa.trModel") || S.trDefault || "qwen2.5:7b-instruct";
+const canSendRegions = () => typeof applyRegionsFromTranslator === "function" && regionsAllowed();
+function renderTrState() {
+  const el = $("#trState");
+  el.textContent = S.ollama ? `✨ Translator ready · ${trModel()}` : "✨ Translator offline (Ollama not running)";
+  el.className = "engine sub" + (S.ollama ? " ok" : "");
+  $("#trBtn").classList.toggle("off", !S.ollama);
+  $("#trBtn").title = S.ollama ? "Translate a plain-English description into Danbooru tags (local LLM via Ollama)"
+    : "Ollama isn't running. Start it (or install it, see SETUP_GUIDE), then try again.";
+}
+function trStatus(msg, err = false, busy = false) {
+  const s = $("#trStatus"); s.textContent = msg || ""; s.classList.toggle("err", err); s.classList.toggle("busy", busy);
+}
+function trButtons(on) {
+  ["#trAppend", "#trReplace", "#trToRegions"].forEach(s => $(s).disabled = !on);
+  if (T.target === "tags") $("#trToRegions").disabled = false;     // re-runs as a region split
+  $("#trToRegions").classList.toggle("hidden", !canSendRegions());
+}
+function openTranslator(target) {
+  const p = $("#prompt"), hasSel = p.selectionStart !== p.selectionEnd;   // a selection survives the click on ✨
+  T.sel = hasSel ? [p.selectionStart, p.selectionEnd] : null;
+  $("#trSrc").value = (hasSel ? p.value.slice(p.selectionStart, p.selectionEnd) : p.value).trim();
+  $("#trModel").value = trModel();
+  setTrTarget(target || (typeof regionsActive === "function" && regionsActive() ? "regions" : "tags"));
+  $("#trModal").classList.remove("hidden");
+  api("/api/translator").then(info => {
+    $("#trModels").innerHTML = (info.models || []).map(m => `<option value="${esc(m)}">`).join("");
+    S.ollama = !!info.available; S.trDefault = info.default || S.trDefault; renderTrState();
+    if (!S.ollama) trStatus("Ollama isn't running. Install it from ollama.com (see SETUP_GUIDE), start it, then press Translate.", true);
+  }).catch(() => {});
+  if ($("#trSrc").value) runTranslate(); else { trStatus("Describe the picture in plain English, then press Translate (Ctrl+Enter)."); $("#trSrc").focus(); }
+}
+function closeTranslator() { $("#trModal").classList.add("hidden"); }
+function setTrTarget(t) {
+  T.target = t;
+  $$("#trTarget button").forEach(b => b.classList.toggle("on", b.dataset.tt === t));
+  showTrResult(T.res && (t === "regions") === ("regions" in T.res) ? T.res : null);
+}
+async function runTranslate() {
+  const text = $("#trSrc").value.trim();
+  if (!text) return trStatus("Type a description first", true);
+  if (T.busy) return;
+  T.busy = true; $("#trRun").disabled = true; trButtons(false);
+  const model = $("#trModel").value.trim();
+  if (model) store.set("arrisa.trModel", model);
+  trStatus(`Translating with ${model || "the default model"}… (the first run loads the model into memory)`, false, true);
+  try {
+    const body = { text, target: T.target, model: model || null };
+    if (T.target === "regions" && typeof regionsActive === "function" && regionsActive()) body.layout = S.regions.layout;
+    const r = await post("/api/translate", body);
+    S.ollama = true; renderTrState();
+    showTrResult(r);
+    trStatus(r.note || "Done. Edit the result if you like, then choose what to do with it.", !!r.note);
+  } catch (e) {
+    const msg = errText(e); trStatus(msg, true);
+    if (/isn't running|Couldn't reach/.test(msg)) { S.ollama = false; renderTrState(); }
+    trButtons(!!T.res);
+  } finally { T.busy = false; $("#trRun").disabled = false; }
+}
+function showTrResult(r) {
+  T.res = r;
+  const reg = T.target === "regions";
+  $("#trTagsOut").classList.toggle("hidden", reg); $("#trRegOut").classList.toggle("hidden", !reg);
+  if (reg) {
+    T.layout = r?.layout && TR_POS[r.layout] ? r.layout : (S.regions?.layout || "left_right");
+    const regs = r?.regions?.length ? r.regions : TR_POS[T.layout].map(position => ({ position, prompt: "" }));
+    $("#trCount").value = r?.count_tag || ""; $("#trShared").value = r?.shared || ""; $("#trRNeg").value = r?.negative || "";
+    $("#trRegs").innerHTML = regs.map(x => `<label class="lbl">${esc(POS_LABEL[x.position] || x.position)}
+      <textarea data-pos="${esc(x.position)}">${esc(x.prompt)}</textarea></label>`).join("");
+  } else { $("#trTags").value = r?.tags || ""; $("#trNeg").value = r?.negative_suggestions || ""; }
+  trButtons(!!r);
+}
+const joinTags = (...xs) => xs.map(x => (x || "").trim().replace(/^[\s,]+|[\s,]+$/g, "")).filter(Boolean).join(", ");
+function trRegionsNow() {
+  return { count_tag: $("#trCount").value, shared: $("#trShared").value, negative: $("#trRNeg").value, layout: T.layout,
+           regions: $$("#trRegs textarea").map(t => ({ position: t.dataset.pos, prompt: t.value.trim() })) };
+}
+const trFlat = () => T.target === "regions"
+  ? (r => joinTags(r.count_tag, r.shared, ...r.regions.map(x => x.prompt)))(trRegionsNow()) : $("#trTags").value.trim();
+const trNegNow = () => (T.target === "regions" ? $("#trRNeg") : $("#trNeg")).value.trim();
+function addNegatives(neg) {
+  if (!neg || !$("#trNegAdd").checked) return;
+  const n = $("#negative"), have = new Set(n.value.split(",").map(s => s.trim().toLowerCase()));
+  const add = neg.split(",").map(s => s.trim()).filter(s => s && !have.has(s.toLowerCase()));
+  if (add.length) n.value = joinTags(n.value, ...add);
+}
+function useTranslation(replace) {
+  const text = trFlat(); if (!text) return toast("Nothing to use yet", true);
+  const p = $("#prompt");
+  if (replace) p.value = T.sel ? joinTags(p.value.slice(0, T.sel[0]), text, p.value.slice(T.sel[1])) : text;
+  else p.value = joinTags(p.value, text);
+  addNegatives(trNegNow());
+  closeTranslator(); p.focus();
+  toast(replace ? "Prompt replaced with the translation" : "Translation added to the prompt");
+}
+function sendTranslationToRegions() {
+  if (T.target !== "regions" || !T.res) { setTrTarget("regions"); return runTranslate(); }
+  const r = trRegionsNow();
+  applyRegionsFromTranslator(r);
+  addNegatives(r.negative);
+  closeTranslator(); toast("Sent to Regions: shared scene + one prompt per character");
+}
+function bindTranslator() {
+  $("#trBtn").onclick = () => openTranslator();
+  $("#trClose").onclick = $("#trCancel").onclick = closeTranslator;
+  $("#trModal").onclick = e => { if (e.target.id === "trModal") closeTranslator(); };
+  $$("#trTarget button").forEach(b => b.onclick = () => { setTrTarget(b.dataset.tt); if ($("#trSrc").value.trim() && !T.res) runTranslate(); });
+  $("#trRun").onclick = runTranslate;
+  $("#trSrc").onkeydown = e => { if (e.key === "Enter" && e.ctrlKey) { e.preventDefault(); runTranslate(); } };
+  $("#trModel").onchange = () => { const m = $("#trModel").value.trim(); if (m) store.set("arrisa.trModel", m); renderTrState(); };
+  $("#trAppend").onclick = () => useTranslation(false);
+  $("#trReplace").onclick = () => useTranslation(true);
+  $("#trToRegions").onclick = sendTranslationToRegions;
+}
+
+
+// ---------- aspect ratio + size ----------
+function renderRatios() {
+  const cur = RATIOS.find(r => r.id === S.ratio);
+  if (!S.orient) S.orient = cur ? cur.orient : "portrait";
+  const tabs = [["portrait", "Portrait"], ["landscape", "Landscape"], ["square", "Square"]];
+  $("#orientTabs").innerHTML = tabs.map(([k, n]) => `<button data-o="${k}" class="${k === S.orient ? "on" : ""}">${n}</button>`).join("");
+  $("#ratios").className = "ratioGrid" + (S.orient === "square" ? " one" : "");
+  $("#ratios").innerHTML = RATIOS.filter(r => r.orient === S.orient).map(r => {
+    const [w, h] = r.sizes[1], k = 26 / Math.max(w, h);
+    return `<button data-r="${r.id}" class="${r.id === S.ratio ? "on" : ""}" title="${r.r}">
+      <span class="thumb"><span style="width:${Math.round(w * k)}px;height:${Math.round(h * k)}px"></span></span>
+      <span class="rn">${r.name}</span></button>`;
+  }).join("");
+  $("#tiers").innerHTML = TIERS.map((t, i) => {
+    const s = cur ? cur.sizes[i] : null;
+    return `<button data-t="${i}" class="${i === S.tier ? "on" : ""}" title="${TIER_NAMES[i]}${s ? ` · ${s[0]}×${s[1]}` : ""}">${t}</button>`;
+  }).join("");
+  const warn = S.tier >= 2 ? " · Above Medium can duplicate characters; Medium + Upscale is often cleaner." : "";
+  const extreme = cur && ["portrait-1x2", "landscape-2x1"].includes(cur.id) ? " · 1:2 / 2:1 are extreme; expect more oddities." : "";
+  $("#sizeReadout").textContent = `${cur ? cur.r + " · " : ""}${S.size[0]} × ${S.size[1]}${cur ? "" : " (custom)"}${warn}${extreme}`;
+  $$("#orientTabs button").forEach(b => b.onclick = () => { S.orient = b.dataset.o; renderRatios(); });
+  $$("#ratios button").forEach(b => b.onclick = () => setRatio(b.dataset.r, S.tier));
+  $$("#tiers button").forEach(b => b.onclick = () => setRatio(S.ratio || "portrait-2x3", +b.dataset.t));
+}
+function setRatio(id, tier) {
+  const r = RATIOS.find(x => x.id === id) || RATIOS.find(x => x.id === "portrait-2x3");
+  S.ratio = r.id; S.orient = r.orient; S.tier = tier; S.size = [...r.sizes[tier]];
+  store.set("arrisa.ratio", r.id); store.set("arrisa.tier", String(tier));
+  renderRatios();
+}
+function matchSize(w, h) {
+  for (const r of RATIOS) { const i = r.sizes.findIndex(s => s[0] === w && s[1] === h); if (i >= 0) return [r.id, i]; }
+  return [null, S.tier];
+}
+
+// ---------- events ----------
+function bindExtras() {
+  // modes + source
+  $$("#modeTabs button").forEach(b => b.onclick = () => setMode(b.dataset.mode));
+  $("#srcUpload").onclick = () => { S.pendingMode = S.mode; $("#srcFile").click(); };
+  $("#srcThumb").onclick = () => S.mode === "inpaint" ? openMask() : S.src?.item && openLightbox(S.src.item);
+  $("#srcFile").onchange = e => { pickSourceFile(e.target.files[0]); e.target.value = ""; };
+  $("#srcClear").onclick = clearSource;
+  $("#denoise").oninput = () => $("#denoiseVal").textContent = $("#denoise").value;
+  // pose
+  $("#poseOn").onchange = () => $("#poseBox").classList.toggle("hidden", !$("#poseOn").checked);
+  const pd = $("#poseDrop");
+  pd.onclick = () => $("#poseFile").click();
+  pd.ondragover = e => { e.preventDefault(); e.stopPropagation(); pd.classList.add("drop"); };
+  pd.ondragleave = () => pd.classList.remove("drop");
+  pd.ondrop = e => { e.preventDefault(); e.stopPropagation(); pd.classList.remove("drop"); setPose([...e.dataTransfer.files][0]); };
+  $("#poseFile").onchange = e => { setPose(e.target.files[0]); e.target.value = ""; };
+  $("#poseClear").onclick = clearPose;
+  $("#poseStr").oninput = () => $("#poseStrVal").textContent = $("#poseStr").value;
+  $("#poseEnd").oninput = () => $("#poseEndVal").textContent = $("#poseEnd").value;
+  $("#faceDn").oninput = () => $("#faceDnVal").textContent = $("#faceDn").value;
+  $("#handDn").oninput = () => $("#handDnVal").textContent = $("#handDn").value;
+  // templates
+  $("#tplBtn").onclick = openTemplates;
+  $("#tplClose").onclick = () => $("#tplModal").classList.add("hidden");
+  $("#tplModal").onclick = e => { if (e.target.id === "tplModal") $("#tplModal").classList.add("hidden"); };
+  $("#tplSearch").oninput = renderTplList;
+  $("#tplNew").onclick = () => editTemplate(null);
+  $("#tplEdit").onclick = () => editTemplate(S.tpl);
+  $("#tplAppend").onclick = () => useTemplate(false);
+  $("#tplReplace").onclick = () => useTemplate(true);
+  $("#tfText").oninput = $("#tfRegs").oninput = updateTfFields;
+  $("#tfSave").onclick = saveTemplate;
+  $("#tfDelete").onclick = deleteTemplate;
+  $("#tfCancel").onclick = () => S.tpl ? showTpl(S.tpl.id) : showTplPane("empty");
+  // albums
+  $("#fAlbum").onchange = $("#fKind").onchange = () => loadGallery(true);
+  $("#manageAlbums").onclick = () => { renderAlbumModal(); $("#albumModal").classList.remove("hidden"); $("#albumNew").focus(); };
+  $("#albumClose").onclick = () => $("#albumModal").classList.add("hidden");
+  $("#albumModal").onclick = e => { if (e.target.id === "albumModal") $("#albumModal").classList.add("hidden"); };
+  const mk = async () => { if (await createAlbum($("#albumNew").value)) { $("#albumNew").value = ""; toast("Album created"); } };
+  $("#albumCreate").onclick = mk;
+  $("#albumNew").onkeydown = e => { if (e.key === "Enter") mk(); };
+  document.addEventListener("mousedown", e => {
+    const m = $("#albumMenu");
+    if (!m.classList.contains("hidden") && !m.contains(e.target) && !e.target.closest('[data-a="album"],[data-act="album"],[data-addal]')) hideAlbumMenu();
+  });
+  $("main").addEventListener("scroll", hideAlbumMenu);
+  bindMask();
+}
+
+function bind() {
+  bindI2P();
+  bindRegions();
+  bindTranslator();
+  bindExtras();
+  $("#generate").onclick = generate;
+  $("#model").onchange = () => { store.set("arrisa.model", $("#model").value); syncFamilySelect(); applyFamily(true); };
+  $("#family").onchange = changeFamily;
+  $("#textEnc").onchange = () => store.set("arrisa.textenc", $("#textEnc").value);
+  $("#vaeSel").onchange = () => store.set("arrisa.vae", $("#vaeSel").value);
+  $("#prompt").onkeydown = e => { if (e.key === "Enter" && e.ctrlKey) generate(); };
+  $("#addLora").onclick = () => addLora();
+  $("#batch").oninput = () => $("#batchVal").textContent = $("#batch").value;
+  { const t = parseInt(store.get("arrisa.tier") ?? "1", 10); setRatio(store.get("arrisa.ratio") || "portrait-2x3", t >= 0 && t < 4 ? t : 1); }
+  $("#search").oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => loadGallery(true), 300); };
+  $("#fModel").onchange = $("#fFav").onchange = () => loadGallery(true);
+  $("#more").onclick = () => loadGallery(false);
+  $("#lbClose").onclick = closeLightbox;
+  $("#lightbox").onclick = e => { if (e.target.id === "lightbox") closeLightbox(); };
+  $$(".lbBtns button").forEach(b => b.onclick = () =>
+    act(b.dataset.act, S.current, document.querySelector(`.card[data-id="${S.current.id}"]`), b));
+  bindViewer();
+  document.onkeydown = e => {
+    const lbOpen = !$("#lightbox").classList.contains("hidden"), vOpen = !$("#viewer").classList.contains("hidden");
+    if ((lbOpen || vOpen) && !typing(e) && $("#albumMenu").classList.contains("hidden")) {
+      if (e.key === "ArrowLeft") { e.preventDefault(); return step(-1); }
+      if (e.key === "ArrowRight") { e.preventDefault(); return step(1); }
+      if (vOpen && (e.key === "+" || e.key === "=")) return vZoomAt(V.z * 1.25);
+      if (vOpen && (e.key === "-" || e.key === "_")) return vZoomAt(V.z / 1.25);
+      if (vOpen && e.key === "0") return vFit();
+      if (vOpen && e.key === "1") return vZoomAt(1);
+      if (lbOpen && !vOpen && (e.key === "f" || e.key === "F")) return openViewer();
+    }
+    if (e.key !== "Escape") return;
+    if (vOpen) return closeViewer();
+    if (!$("#albumMenu").classList.contains("hidden")) return hideAlbumMenu();
+    if (!$("#maskModal").classList.contains("hidden")) return closeMask();
+    closeLightbox();
+    ["#presetModal", "#i2pModal", "#tplModal", "#albumModal", "#trModal"].forEach(s => $(s).classList.add("hidden"));
+  };
+  $("#editPresets").onclick = () => { $("#presetJson").value = JSON.stringify(S.presets, null, 2); $("#presetModal").classList.remove("hidden"); };
+  $("#presetCancel").onclick = () => $("#presetModal").classList.add("hidden");
+  $("#presetSave").onclick = async () => {
+    try {
+      const data = JSON.parse($("#presetJson").value);
+      await api("/api/presets", { method: "PUT", body: JSON.stringify(data) });
+      S.presets = data; S.active.clear(); renderPresets();
+      $("#presetModal").classList.add("hidden"); toast("Presets saved");
+    } catch (e) { toast("Invalid JSON: " + e.message, true); }
+  };
+}
+
+init();

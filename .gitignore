@@ -1,0 +1,16 @@
+# Arrisa - never upload these
+*.zip
+data/
+.venv/
+__pycache__/
+*.pyc
+*.db
+*.safetensors
+*.ckpt
+*.pt
+*.pth
+*.gguf
+models/
+output/
+# duplicate copy from a manual unzip
+arrisa/

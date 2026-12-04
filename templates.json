@@ -1,0 +1,45 @@
+{
+  "templates": [
+    {
+      "id": "t_scene01",
+      "name": "Character in a scene",
+      "category": "Scenes",
+      "text": "{character}, {action} in {setting}, {lighting=soft warm} lighting, {camera=cowboy shot}",
+      "negative": ""
+    },
+    {
+      "id": "t_portr01",
+      "name": "Portrait close-up",
+      "category": "Portraits",
+      "text": "{character}, close-up portrait, {expression=gentle smile}, looking at viewer, {background=simple background}, detailed eyes",
+      "negative": "full body"
+    },
+    {
+      "id": "t_outfit1",
+      "name": "Outfit swap",
+      "category": "Characters",
+      "text": "{character}, wearing {outfit}, {pose=standing}, full body, {setting=city street at night}",
+      "negative": ""
+    },
+    {
+      "id": "t_campfr2",
+      "name": "Two characters by a campfire",
+      "category": "Regions",
+      "text": "{count=2girls}, {interaction=sitting next to each other}, campfire, night, {setting=forest clearing}, starry sky, firelight, {lighting=warm} lighting, {camera=cowboy shot}",
+      "layout": "left_right",
+      "regions": [
+        "{left character=frieren, sousou no frieren}, {left action=sitting, holding book, reading}",
+        "{right character=fern \\(sousou no frieren\\), sousou no frieren}, {right action=sitting, hugging arm, smile}"
+      ],
+      "negative": ""
+    },
+    {
+      "id": "t_bench01",
+      "name": "Park bench at sunset (natural language)",
+      "category": "Scenes",
+      "text": "Anime art style. Low angle, three-quarter view from her front-left, camera just above the ground. Sunset: the sky is a dim orange blending into light blue, with the sun setting in the distance off the frame to the left. A few clouds are visible. A young adult woman sits on a park bench. She has long, unkempt black hair that reaches her lower back, with a white hair band worn slightly forward on her head. She has a white arm band with two thin horizontal black lines on her left bicep. She wears a black athletic sports bra with a white elastic band along the bottom that hugs her skin tightly, her abdomen exposed. She wears short red athletic shorts with white vertical lines on the sides. Under the red shorts she wears full-length black athletic pants with two white stripes running from top to bottom; the pants fall just short of her feet, leaving a small portion of her ankles exposed just above her sneakers. She wears black athletic running sneakers with white soles and two diagonal stripes on the sides that reach from the soles up to the tongue. She has fair skin, her thighs and knees touching, feet shoulder-width apart, the balls of her feet anchored to the ground with her heels slightly raised. Her bare arms are slightly bent, hands tucked between her thighs. She has a flushed look on her face as she rests from a long run, leaning forward very slightly. The park bench is very traditional, made of light-colored wood with black wrought-iron legs and armrests. It sits on a dirt path with vibrant green grass in the background, and large trees full of green foliage stand out clearly behind her. Smooth shading, glossy hair, smooth skin, a hint of watercolor in the foliage. Detailed image.",
+      "negative": "",
+      "note": "Written in sentences: use ✨ Translate for SDXL tag models, or use it as-is with a Natural-language (Lumina 2) model."
+    }
+  ]
+}

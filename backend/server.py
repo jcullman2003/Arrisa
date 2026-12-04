@@ -1,0 +1,700 @@
+"""Arrisa backend: run with  python server.py"""
+import base64, json, queue, random, re, struct, threading, time, uuid
+from pathlib import Path
+from typing import List, Optional
+
+import uvicorn
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+import comfy_client as comfy
+import db
+import families
+import translator
+from config import (DEFAULTS, FAMILIES, FRONTEND, HOST, I2P, LUMINA2, MAX_BATCH, MAX_UPLOAD_MB, MODEL_FAMILIES,
+                    OUTPUTS, PORT, PRESETS_FILE, TEMPLATES_FILE, TRANSLATOR)
+
+app = FastAPI(title="Arrisa")
+jobs = {}                 # job_id -> status dict
+work_q = queue.Queue()    # one GPU, one job at a time
+file_lock = threading.Lock()   # presets.json / templates.json writes
+
+PREFIX = {"gen": "gen", "img2img": "i2i", "inpaint": "inp", "face": "face", "hands": "hand", "upscale": "up"}
+EXTRA_KEYS = ("denoise", "megapixels", "grow", "inpaint_mode", "face", "face_denoise", "hands", "hand_denoise",
+              "controlnet", "source", "regions", "family", "loader", "text_encoder", "vae")
+FAMILY_KEYS = ("family", "loader", "text_encoder", "vae")
+
+
+class Lora(BaseModel):
+    name: str
+    strength: float = 0.8
+
+
+class ControlNet(BaseModel):
+    image_b64: str                      # pose reference (photo, render or skeleton), data URL ok
+    model: str                          # file in models/controlnet
+    strength: float = Field(DEFAULTS["pose_strength"], ge=0.0, le=2.0)
+    start: float = Field(0.0, ge=0.0, le=1.0)
+    end: float = Field(DEFAULTS["pose_end"], ge=0.0, le=1.0)
+    preprocess: bool = True             # False = image already is an OpenPose skeleton
+
+
+class Region(BaseModel):
+    prompt: str = ""                    # this area's prompt (one character: name, look, own pose)
+    strength: float = Field(DEFAULTS["region_strength"], ge=0.0, le=3.0)
+    negative: str = ""                  # appended to the main negative (negatives can't be per-area)
+
+
+class Regions(BaseModel):
+    layout: str = "left_right"          # left_right | left_middle_right | top_bottom
+    overlap: float = Field(DEFAULTS["region_overlap"], ge=0.0, le=0.4)
+    regions: List[Region] = []
+
+
+class GenRequest(BaseModel):
+    prompt: str
+    negative: Optional[str] = None
+    model: str
+    family: Optional[str] = None        # sdxl | sdxl_vpred | lumina2; None/"auto" = model_families.json, then file name
+    loader: str = "checkpoint"          # checkpoint (models/checkpoints) | unet (models/diffusion_models, split files)
+    text_encoder: Optional[str] = None  # split files only (models/text_encoders); default config.LUMINA2
+    vae: Optional[str] = None           # split files only (models/vae)
+    loras: List[Lora] = []
+    width: int = DEFAULTS["width"]
+    height: int = DEFAULTS["height"]
+    seed: int = -1                      # -1 = random
+    steps: int = DEFAULTS["steps"]
+    cfg: float = DEFAULTS["cfg"]
+    sampler: str = DEFAULTS["sampler"]
+    scheduler: str = DEFAULTS["scheduler"]
+    batch: int = Field(1, ge=1, le=MAX_BATCH)
+    quality_prefix: bool = True
+    controlnet: Optional[ControlNet] = None
+    face: bool = False                  # run Face Detailer on every result
+    face_denoise: float = Field(DEFAULTS["face_denoise"], ge=0.05, le=1.0)
+    hands: bool = False                 # run the hand detailer after the face pass
+    hand_denoise: float = Field(DEFAULTS["hand_denoise"], ge=0.05, le=1.0)
+    regions: Optional[Regions] = None   # regional prompting; the main prompt becomes the shared scene
+
+
+class Img2ImgRequest(GenRequest):
+    source_id: Optional[int] = None     # gallery image ...
+    image_b64: Optional[str] = None     # ... or an uploaded one
+    denoise: float = Field(DEFAULTS["img2img_denoise"], ge=0.0, le=1.0)
+    megapixels: float = Field(DEFAULTS["img2img_megapixels"], ge=0.25, le=4.0)
+
+
+class InpaintRequest(Img2ImgRequest):
+    mask_b64: str                       # white = repaint, black = keep; same size as the image
+    denoise: float = Field(DEFAULTS["inpaint_denoise"], ge=0.0, le=1.0)
+    grow: int = Field(DEFAULTS["inpaint_grow"], ge=0, le=64)
+    inpaint_mode: str = "blend"         # blend (SetLatentNoiseMask) | fill (VAEEncodeForInpaint)
+
+
+class UpscaleRequest(BaseModel):
+    upscaler: str = DEFAULTS["upscaler"]
+    denoise: float = DEFAULTS["upscale_denoise"]
+
+
+class FaceRequest(BaseModel):
+    denoise: float = Field(DEFAULTS["face_denoise"], ge=0.05, le=1.0)
+
+
+class HandRequest(BaseModel):
+    denoise: float = Field(DEFAULTS["hand_denoise"], ge=0.05, le=1.0)
+
+
+class I2PRequest(BaseModel):
+    mode: str = "both"            # tags | caption | both
+    image_b64: Optional[str] = None  # data URL or raw base64 (for uploaded images)
+
+
+class FamilyIn(BaseModel):
+    name: str = Field(..., min_length=1)
+    family: Optional[str] = None        # None or "auto" = back to auto-detect
+    loader: str = "checkpoint"          # checkpoint | unet (only changes what auto-detect falls back to)
+
+
+class TranslateRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=4000)
+    target: str = "tags"                # tags | regions
+    model: Optional[str] = None         # Ollama model; default config.TRANSLATOR["model"]
+    layout: Optional[str] = None        # regions only: left_right | left_middle_right | top_bottom
+
+
+class Template(BaseModel):
+    name: str = Field(..., min_length=1, max_length=80)
+    text: str = Field(..., min_length=1)   # e.g. "{character} in {setting}, {mood=soft} lighting"
+    negative: str = ""
+    category: str = ""
+    layout: str = ""                       # optional Regions layout: left_right | left_middle_right | top_bottom
+    regions: List[str] = []                # optional per-region texts ({placeholders} allowed)
+    note: str = ""
+
+
+class AlbumIn(BaseModel):
+    name: str = Field(..., min_length=1, max_length=60)
+
+
+class AlbumImages(BaseModel):
+    image_ids: List[int]
+
+
+def _clean_tags(t):
+    drop = {x.strip() for x in I2P["strip_tags"].split(",")}
+    return ", ".join(x.strip() for x in t.split(",") if x.strip() and x.strip() not in drop)
+
+
+def _decode(b64, what="image"):
+    data = (b64 or "").split(",", 1)[-1]
+    try:
+        raw = base64.b64decode(data, validate=False)
+    except Exception:
+        raise HTTPException(400, f"Bad {what} data")
+    if not raw:
+        raise HTTPException(400, f"No {what}")
+    if len(raw) > MAX_UPLOAD_MB * 1024 * 1024:
+        raise HTTPException(413, f"{what.capitalize()} too large ({MAX_UPLOAD_MB} MB max)")
+    return raw
+
+
+def _png_size(png):
+    if png[:8] == b"\x89PNG\r\n\x1a\n" and len(png) >= 24:
+        return struct.unpack(">II", png[16:24])
+    return None, None
+
+
+def _interrogate(uploaded, mode):
+    if mode not in ("tags", "caption", "both"):
+        raise HTTPException(400, "mode must be tags, caption or both")
+    if not comfy.is_up():
+        raise HTTPException(503, "ComfyUI is not running")
+    try:
+        out = comfy.run_text(comfy.build_img2prompt(uploaded, mode, I2P))
+    except Exception as e:
+        raise HTTPException(502, str(e))
+    tags = _clean_tags(out.get("3", ""))
+    caption = out.get("6", "").strip()
+    prompt = ", ".join(x for x in (caption.rstrip("."), tags) if x)
+    return {"tags": tags, "caption": caption, "prompt": prompt}
+
+
+# ---------- worker ----------
+def _save(png, prefix):
+    OUTPUTS.mkdir(parents=True, exist_ok=True)
+    name = f"{prefix}_{time.strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}.png"
+    (OUTPUTS / name).write_bytes(png)
+    return name
+
+
+def _store(png, params, kind, parent_id=None):
+    w, h = _png_size(png)
+    params = dict(params, width=w or params.get("width"), height=h or params.get("height"))
+    extra = {k: params[k] for k in EXTRA_KEYS if params.get(k) not in (None, False, "")}
+    return db.add(_save(png, PREFIX[kind]), params, kind=kind, parent_id=parent_id, extra=extra)
+
+
+def _upload_all(files):
+    """files: {'image'|'mask'|'pose': Path (gallery file) or bytes (upload)} -> ComfyUI input names"""
+    return {k: comfy.upload_image(v) if isinstance(v, Path) else comfy.upload_bytes(v)
+            for k, v in files.items()}
+
+
+def _do_generate(job, mode, p, batch, files, parent_id=None):
+    names = _upload_all(files)
+    base_seed = p["seed"] if p["seed"] >= 0 else random.randint(0, 2**32 - 1)
+    for i in range(batch):
+        job["progress"] = f"{i + 1}/{batch}"
+        params = dict(p, seed=(base_seed + i) % (2**32))
+        if mode == "img2img":
+            graph = comfy.build_img2img(params, names["image"], names.get("pose"))
+        elif mode == "inpaint":
+            graph = comfy.build_inpaint(params, names["image"], names["mask"], names.get("pose"))
+        else:
+            graph = comfy.build_txt2img(params, names.get("pose"))
+        for png in comfy.run(graph):
+            job["image_ids"].append(_store(png, params, mode, parent_id))
+
+
+def _do_upscale(job, src, req):
+    uploaded = comfy.upload_image(OUTPUTS / src["file"])
+    p = _fix_params(src, upscaler=req["upscaler"], denoise=req["denoise"])
+    for png in comfy.run(comfy.build_upscale(p, uploaded)):
+        params = dict(src, width=(src["width"] or 0) * 2, height=(src["height"] or 0) * 2,
+                      **{k: p[k] for k in FAMILY_KEYS if p.get(k)})
+        job["image_ids"].append(_store(png, params, "upscale", src["id"]))
+
+
+def _fix_params(src, **kw):
+    """Gallery row -> params for a one-image pass (face / hands / upscale)."""
+    p = dict(src, **kw)
+    x = src.get("extra") or {}
+    for k in FAMILY_KEYS:
+        if x.get(k):
+            p[k] = x[k]
+    p["loader"] = p.get("loader") or "checkpoint"
+    p["family"] = p.get("family") if p.get("family") in FAMILIES else families.resolve(p.get("model") or "", None, p["loader"])
+    for k in ("steps", "cfg", "seed"):          # very old rows may lack these
+        p[k] = p.get(k) if p.get(k) is not None else (DEFAULTS.get(k) or 0)
+    p["sampler"] = p.get("sampler") or DEFAULTS["sampler"]
+    p["scheduler"] = p.get("scheduler") or DEFAULTS["scheduler"]
+    p["negative"] = p.get("negative") or DEFAULTS["negative"]
+    return p
+
+
+def _do_face(job, src, req):
+    uploaded = comfy.upload_image(OUTPUTS / src["file"])
+    p = _fix_params(src, face=True, face_denoise=req["denoise"])
+    for png in comfy.run(comfy.build_face(p, uploaded)):
+        job["image_ids"].append(_store(png, p, "face", src["id"]))
+
+
+def _do_hands(job, src, req):
+    uploaded = comfy.upload_image(OUTPUTS / src["file"])
+    p = _fix_params(src, hands=True, hand_denoise=req["denoise"])
+    for png in comfy.run(comfy.build_hand_detail(p, uploaded)):
+        job["image_ids"].append(_store(png, p, "hands", src["id"]))
+
+
+def worker():
+    while True:
+        job_id, fn, args = work_q.get()
+        job = jobs[job_id]
+        job["state"] = "running"
+        try:
+            fn(job, *args)
+            job["state"] = "done"
+        except Exception as e:  # report to UI instead of crashing the worker
+            job["state"], job["error"] = "error", str(e)
+        finally:
+            work_q.task_done()
+
+
+def _new_job(kind, fn, args, total):
+    job_id = uuid.uuid4().hex
+    jobs[job_id] = {"id": job_id, "kind": kind, "state": "queued", "progress": f"0/{total}",
+                    "image_ids": [], "error": None}
+    work_q.put((job_id, fn, args))
+    return jobs[job_id]
+
+
+def _prep(req):
+    """Common prompt/LoRA/extras handling for generate, img2img and inpaint."""
+    p = req.model_dump()
+    batch = p.pop("batch")
+    p["loader"] = "unet" if p.get("loader") == "unet" else "checkpoint"
+    fam = p["family"] = families.resolve(p["model"], p.pop("family", None), p["loader"])
+    F = FAMILIES[fam]
+    sup = F["supports"]
+    if p["loader"] == "unet":
+        if fam != "lumina2":
+            raise HTTPException(400, "Only Lumina 2 models load from models/diffusion_models. "
+                                     "SDXL models must be full checkpoints in models/checkpoints.")
+        p["text_encoder"] = p.get("text_encoder") or LUMINA2["text_encoder"]
+        p["vae"] = p.get("vae") or LUMINA2["vae"]
+    else:
+        p.pop("text_encoder", None); p.pop("vae", None)
+    qp = p.pop("quality_prefix") and sup["quality_prefix"]   # quality tags only help tag-based models
+    if qp:
+        p["prompt"] = DEFAULTS["quality_prefix"] + p["prompt"]
+    p["negative"] = p["negative"] if p["negative"] is not None else F.get("negative", DEFAULTS["negative"])
+    for key, what in (("regions", "Regions"), ("controlnet", "Pose (ControlNet)")):
+        if p.get(key) and not sup["pose" if key == "controlnet" else key]:
+            raise HTTPException(400, f"{what} isn't available for {F['label']} models")
+    for key, what in (("face", "Face detailer"), ("hands", "Hand detailer")):
+        if p.get(key) and not sup[key]:
+            raise HTTPException(400, f"{what} isn't available for {F['label']} models")
+    regions = _check_regions(p.pop("regions", None))
+    if regions:
+        p["regions"] = regions
+        p["region_prefix"] = DEFAULTS["quality_prefix"] if qp else ""
+        p["negative"] = _join_tags(p["negative"], *(r["negative"] for r in regions["regions"]))
+    p["loras"] = [l for l in p["loras"] if l["name"]]
+    files = {}
+    cn = p.pop("controlnet", None)
+    if cn:
+        if not cn.get("model"):
+            raise HTTPException(400, "Pick a ControlNet model (models/controlnet)")
+        files["pose"] = _decode(cn.pop("image_b64"), "pose image")
+        p["controlnet"] = cn
+    if not p.get("face"):
+        p.pop("face_denoise", None)
+    if not p.get("hands"):
+        p.pop("hand_denoise", None)
+    return p, batch, files
+
+
+def _need(p, feature, what):
+    F = FAMILIES[p["family"]]
+    if not F["supports"].get(feature, True):
+        raise HTTPException(400, f"{what} isn't available for {F['label']} models")
+
+
+def _join_tags(*parts):
+    """Join comma lists, skipping empties and repeats (case-insensitive)."""
+    seen, out = set(), []
+    for part in parts:
+        for t in (part or "").split(","):
+            t = t.strip()
+            if t and t.lower() not in seen:
+                seen.add(t.lower())
+                out.append(t)
+    return ", ".join(out)
+
+
+def _check_regions(r):
+    """Validate a Regions dict. Returns None when it's empty (all prompts blank)."""
+    if not r:
+        return None
+    if r["layout"] not in comfy.REGION_LAYOUTS:
+        raise HTTPException(400, "Regions layout must be left_right, left_middle_right or top_bottom")
+    n = len(comfy.REGION_LAYOUTS[r["layout"]][1])
+    regs = [dict(x, prompt=x["prompt"].strip(), negative=x["negative"].strip()) for x in r["regions"][:n]]
+    regs += [{"prompt": "", "strength": DEFAULTS["region_strength"], "negative": ""}] * (n - len(regs))
+    if not any(x["prompt"] for x in regs):
+        return None
+    return {"layout": r["layout"], "overlap": round(float(r["overlap"]), 3), "regions": regs}
+
+
+def _source(p, files):
+    """Resolve the img2img/inpaint start image. Returns parent_id (None for uploads)."""
+    sid, b64 = p.pop("source_id", None), p.pop("image_b64", None)
+    if sid:
+        src = db.get(sid)
+        if not src or not (OUTPUTS / src["file"]).exists():
+            raise HTTPException(404, "Source image not found")
+        files["image"] = OUTPUTS / src["file"]
+        p["source"] = sid
+        return sid
+    if b64:
+        files["image"] = _decode(b64, "source image")
+        p["source"] = "upload"
+        return None
+    raise HTTPException(400, "No source image (pick one from the gallery or upload one)")
+
+
+# ---------- API ----------
+@app.get("/api/status")
+def status():
+    return {"comfy": comfy.is_up(), "ollama": translator.is_up(), "translator_model": TRANSLATOR["model"],
+            "queue": work_q.qsize(), "defaults": dict(DEFAULTS, families=FAMILIES)}
+
+
+@app.get("/api/models")
+def models():
+    if not comfy.is_up():
+        raise HTTPException(503, "ComfyUI is not running")
+    return comfy.list_options()
+
+
+@app.get("/api/model_families")
+def model_families():
+    return {"families": FAMILIES, "rules": MODEL_FAMILIES, "overrides": families.overrides()}
+
+
+@app.put("/api/model_families")
+def model_family_set(body: FamilyIn):
+    fam = None if body.family in (None, "", "auto") else body.family
+    if fam is not None and fam not in FAMILIES:
+        raise HTTPException(400, f"family must be auto or one of: {', '.join(FAMILIES)}")
+    families.set_override(body.name, fam)
+    return families.info(body.name, "unet" if body.loader == "unet" else "checkpoint")
+
+
+@app.post("/api/generate")
+def generate(req: GenRequest):
+    p, batch, files = _prep(req)
+    return _new_job("gen", _do_generate, ("gen", p, batch, files), batch)
+
+
+@app.post("/api/img2img")
+def img2img(req: Img2ImgRequest):
+    p, batch, files = _prep(req)
+    _need(p, "img2img", "Image → Image")
+    parent = _source(p, files)
+    return _new_job("img2img", _do_generate, ("img2img", p, batch, files, parent), batch)
+
+
+@app.post("/api/inpaint")
+def inpaint(req: InpaintRequest):
+    if req.inpaint_mode not in ("blend", "fill"):
+        raise HTTPException(400, "inpaint_mode must be blend or fill")
+    if req.regions:
+        raise HTTPException(400, "Regions work with Text → Image and Image → Image, not Inpaint")
+    p, batch, files = _prep(req)
+    _need(p, "inpaint", "Inpaint")
+    p.pop("megapixels", None)               # inpaint keeps the source size so the mask lines up
+    if p["inpaint_mode"] == "fill":
+        p["denoise"] = 1.0                  # VAEEncodeForInpaint needs a full denoise
+    files["mask"] = _decode(p.pop("mask_b64"), "mask")
+    parent = _source(p, files)
+    return _new_job("inpaint", _do_generate, ("inpaint", p, batch, files, parent), batch)
+
+
+@app.post("/api/gallery/{image_id}/upscale")
+def upscale(image_id: int, req: UpscaleRequest):
+    src = db.get(image_id)
+    if not src:
+        raise HTTPException(404, "Image not found")
+    return _new_job("upscale", _do_upscale, (src, req.model_dump()), 1)
+
+
+@app.post("/api/gallery/{image_id}/face")
+def face_fix(image_id: int, req: FaceRequest):
+    src = db.get(image_id)
+    if not src:
+        raise HTTPException(404, "Image not found")
+    return _new_job("face", _do_face, (src, req.model_dump()), 1)
+
+
+@app.post("/api/gallery/{image_id}/hands")
+def hand_fix(image_id: int, req: HandRequest):
+    src = db.get(image_id)
+    if not src:
+        raise HTTPException(404, "Image not found")
+    return _new_job("hands", _do_hands, (src, req.model_dump()), 1)
+
+
+@app.post("/api/img2prompt")
+def img2prompt(req: I2PRequest):
+    if not req.image_b64:
+        raise HTTPException(400, "No image")
+    return _interrogate(comfy.upload_bytes(_decode(req.image_b64)), req.mode)
+
+
+@app.post("/api/gallery/{image_id}/img2prompt")
+def gallery_img2prompt(image_id: int, req: I2PRequest):
+    src = db.get(image_id)
+    if not src:
+        raise HTTPException(404, "Image not found")
+    return _interrogate(comfy.upload_image(OUTPUTS / src["file"]), req.mode)
+
+
+# ---------- prompt translator (Ollama) ----------
+@app.get("/api/translator")
+def translator_info():
+    up = translator.is_up()
+    return {"available": up, "models": translator.list_models() if up else [], "default": TRANSLATOR["model"]}
+
+
+@app.post("/api/translate")
+def translate(req: TranslateRequest):
+    if req.target not in ("tags", "regions"):
+        raise HTTPException(400, "target must be tags or regions")
+    try:
+        return translator.translate(req.text, req.target, req.model, req.layout)
+    except translator.TranslatorError as e:
+        raise HTTPException(e.status, str(e))
+
+
+@app.get("/api/jobs/{job_id}")
+def job_status(job_id: str):
+    if job_id not in jobs:
+        raise HTTPException(404, "Unknown job")
+    return jobs[job_id]
+
+
+@app.get("/api/gallery")
+def gallery(q: str = "", model: str = "", lora: str = "", favorites: bool = False,
+            limit: int = 60, offset: int = 0, album: int = 0, kind: str = ""):
+    return db.search(q, model, lora, favorites, min(limit, 200), offset, album, kind)
+
+
+@app.get("/api/gallery/{image_id}")
+def gallery_item(image_id: int):
+    item = db.get(image_id)
+    if not item:
+        raise HTTPException(404, "Image not found")
+    return item
+
+
+@app.post("/api/gallery/{image_id}/favorite")
+def favorite(image_id: int, fav: bool = True):
+    db.set_favorite(image_id, fav)
+    return {"ok": True}
+
+
+@app.delete("/api/gallery/{image_id}")
+def delete(image_id: int):
+    f = db.delete(image_id)
+    if f and (OUTPUTS / f).exists():
+        (OUTPUTS / f).unlink()
+    return {"ok": True}
+
+
+@app.get("/images/{name}")
+def image_file(name: str):
+    path = (OUTPUTS / name).resolve()
+    if path.parent != OUTPUTS.resolve() or not path.exists():
+        raise HTTPException(404)
+    return FileResponse(path)
+
+
+# ---------- albums ----------
+@app.get("/api/albums")
+def albums():
+    return db.list_albums()
+
+
+@app.post("/api/albums")
+def album_create(a: AlbumIn):
+    name = a.name.strip()
+    if not name:
+        raise HTTPException(400, "Album name can't be empty")
+    try:
+        return db.get_album(db.create_album(name))
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+
+
+@app.put("/api/albums/{album_id}")
+def album_rename(album_id: int, a: AlbumIn):
+    name = a.name.strip()
+    if not name:
+        raise HTTPException(400, "Album name can't be empty")
+    try:
+        if not db.rename_album(album_id, name):
+            raise HTTPException(404, "Album not found")
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+    return db.get_album(album_id)
+
+
+@app.delete("/api/albums/{album_id}")
+def album_delete(album_id: int):
+    if not db.delete_album(album_id):
+        raise HTTPException(404, "Album not found")
+    return {"ok": True}
+
+
+@app.post("/api/albums/{album_id}/images")
+def album_add(album_id: int, body: AlbumImages):
+    if not db.get_album(album_id):
+        raise HTTPException(404, "Album not found")
+    return {"ok": True, "added": db.add_to_album(album_id, body.image_ids)}
+
+
+@app.delete("/api/albums/{album_id}/images/{image_id}")
+def album_remove(album_id: int, image_id: int):
+    db.remove_from_album(album_id, image_id)
+    return {"ok": True}
+
+
+# ---------- presets ----------
+@app.get("/api/presets")
+def get_presets():
+    if PRESETS_FILE.exists():
+        return json.loads(PRESETS_FILE.read_text(encoding="utf-8"))
+    return {"styles": [], "characters": []}
+
+
+@app.put("/api/presets")
+def put_presets(data: dict):
+    with file_lock:
+        PRESETS_FILE.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+    return {"ok": True}
+
+
+# ---------- prompt templates ----------
+PLACEHOLDER = re.compile(r"\{([A-Za-z0-9_][A-Za-z0-9_ ]*?)(?:=([^{}]*))?\}")
+
+
+def template_fields(text):
+    """'{character} in {setting=a forest}' -> [{'name':'character','default':''}, {'name':'setting','default':'a forest'}]"""
+    seen, out = set(), []
+    for m in PLACEHOLDER.finditer(text or ""):
+        name = m.group(1).strip()
+        if name not in seen:
+            seen.add(name)
+            out.append({"name": name, "default": (m.group(2) or "").strip()})
+    return out
+
+
+def render_template(text, values):
+    return PLACEHOLDER.sub(lambda m: str(values.get(m.group(1).strip()) or (m.group(2) or "").strip()), text)
+
+
+def _read_templates():
+    if TEMPLATES_FILE.exists():
+        data = json.loads(TEMPLATES_FILE.read_text(encoding="utf-8"))
+        return data.get("templates", []) if isinstance(data, dict) else data
+    return []
+
+
+def _write_templates(items):
+    TEMPLATES_FILE.write_text(json.dumps({"templates": items}, indent=2, ensure_ascii=False),
+                              encoding="utf-8")
+
+
+def _with_fields(t):
+    return dict(t, fields=template_fields(" ".join([t.get("text", ""), *t.get("regions", [])])))
+
+
+@app.get("/api/templates")
+def templates():
+    return [_with_fields(t) for t in _read_templates()]
+
+
+def _check_tpl(t):
+    if t.layout and t.layout not in comfy.REGION_LAYOUTS:
+        raise HTTPException(400, "layout must be empty, left_right, left_middle_right or top_bottom")
+    t.regions = [r.strip() for r in t.regions if r.strip()][:3]
+    if t.regions and not t.layout:
+        t.layout = "left_middle_right" if len(t.regions) >= 3 else "left_right"
+
+
+@app.post("/api/templates")
+def template_create(t: Template):
+    _check_tpl(t)
+    with file_lock:
+        items = _read_templates()
+        new = dict(t.model_dump(), id=uuid.uuid4().hex[:8])
+        items.append(new)
+        _write_templates(items)
+    return _with_fields(new)
+
+
+@app.put("/api/templates/{tid}")
+def template_update(tid: str, t: Template):
+    _check_tpl(t)
+    with file_lock:
+        items = _read_templates()
+        for i, old in enumerate(items):
+            if old.get("id") == tid:
+                items[i] = dict(t.model_dump(), id=tid)
+                _write_templates(items)
+                return _with_fields(items[i])
+    raise HTTPException(404, "Template not found")
+
+
+@app.delete("/api/templates/{tid}")
+def template_delete(tid: str):
+    with file_lock:
+        items = _read_templates()
+        keep = [t for t in items if t.get("id") != tid]
+        if len(keep) == len(items):
+            raise HTTPException(404, "Template not found")
+        _write_templates(keep)
+    return {"ok": True}
+
+
+@app.post("/api/templates/{tid}/render")
+def template_render(tid: str, values: dict):
+    t = next((t for t in _read_templates() if t.get("id") == tid), None)
+    if not t:
+        raise HTTPException(404, "Template not found")
+    return {"prompt": render_template(t["text"], values), "negative": t.get("negative", ""),
+            "layout": t.get("layout", ""), "regions": [render_template(r, values) for r in t.get("regions", [])]}
+
+
+if FRONTEND.exists():
+    app.mount("/", StaticFiles(directory=FRONTEND, html=True), name="ui")
+
+
+if __name__ == "__main__":
+    db.init()
+    threading.Thread(target=worker, daemon=True).start()
+    print(f"Arrisa running at http://{HOST}:{PORT}  (ComfyUI up: {comfy.is_up()})")
+    uvicorn.run(app, host=HOST, port=PORT, log_level="warning")

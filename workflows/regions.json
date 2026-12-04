@@ -1,0 +1,94 @@
+{
+  "40": {
+    "class_type": "CLIPTextEncode",
+    "_meta": {
+      "title": "Region 1 prompt (left)"
+    },
+    "inputs": {
+      "clip": [
+        "12",
+        0
+      ],
+      "text": "frieren, sousou no frieren, sitting, holding book, reading"
+    }
+  },
+  "41": {
+    "class_type": "CLIPTextEncode",
+    "_meta": {
+      "title": "Region 2 prompt (right)"
+    },
+    "inputs": {
+      "clip": [
+        "12",
+        0
+      ],
+      "text": "fern \\(sousou no frieren\\), sousou no frieren, sitting, hugging arm, smile"
+    }
+  },
+  "43": {
+    "class_type": "ConditioningSetAreaPercentage",
+    "_meta": {
+      "title": "Region 1 area (left 55%)"
+    },
+    "inputs": {
+      "conditioning": [
+        "40",
+        0
+      ],
+      "width": 0.55,
+      "height": 1.0,
+      "x": 0.0,
+      "y": 0.0,
+      "strength": 1.0
+    }
+  },
+  "44": {
+    "class_type": "ConditioningSetAreaPercentage",
+    "_meta": {
+      "title": "Region 2 area (right 55%)"
+    },
+    "inputs": {
+      "conditioning": [
+        "41",
+        0
+      ],
+      "width": 0.55,
+      "height": 1.0,
+      "x": 0.45,
+      "y": 0.0,
+      "strength": 1.0
+    }
+  },
+  "46": {
+    "class_type": "ConditioningCombine",
+    "_meta": {
+      "title": "Shared + region 1"
+    },
+    "inputs": {
+      "conditioning_1": [
+        "6",
+        0
+      ],
+      "conditioning_2": [
+        "43",
+        0
+      ]
+    }
+  },
+  "47": {
+    "class_type": "ConditioningCombine",
+    "_meta": {
+      "title": "+ region 2 (wire into KSampler positive)"
+    },
+    "inputs": {
+      "conditioning_1": [
+        "46",
+        0
+      ],
+      "conditioning_2": [
+        "44",
+        0
+      ]
+    }
+  }
+}

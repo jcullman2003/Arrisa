@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arrisa</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="bgLayer" class="hidden"></div>
+<aside id="sidebar">
+  <div class="brand">✦ Arrisa</div>
+  <div id="engine" class="engine">Checking engine…</div>
+  <div id="trState" class="engine sub hidden"></div>
+
+  <details id="themeBox">
+    <summary>🎨 Appearance</summary>
+    <div id="themeGrid" class="themeGrid"></div>
+    <div id="themeCustom" class="hidden"><label class="row">Pick a color <input id="themeColor" type="color" value="#cfe8fb"></label></div>
+    <div id="themeImage" class="hidden">
+      <button id="bgPick">🖼 Upload image…</button>
+      <input id="bgFile" type="file" accept="image/*" class="hidden">
+      <label>Darken / fade <input id="bgDim" type="range" min="0" max="0.8" step="0.05" value="0.35"></label>
+      <label>Blur <input id="bgBlur" type="range" min="0" max="12" step="1" value="0"></label>
+      <div class="chips"><button data-pt="dark">Dark panels</button><button data-pt="light">Light panels</button></div>
+      <button id="bgClear" class="mini danger">Remove image</button>
+    </div>
+  </details>
+
+  <section>
+    <h3>Model</h3>
+    <div class="modelRow">
+      <select id="model"></select>
+      <select id="family" title="Engine family: how Arrisa builds the graph for this model. Saved per model.">
+        <option value="auto">Auto</option>
+        <option value="sdxl">SDXL tags</option>
+        <option value="sdxl_vpred">SDXL v-pred (NoobAI)</option>
+        <option value="lumina2">Natural-language (Lumina 2)</option>
+      </select>
+    </div>
+    <div id="famHint" class="hint hidden"></div>
+    <div id="luminaFiles" class="hidden">
+      <label class="lbl">Text encoder (models/text_encoders)<select id="textEnc"></select></label>
+      <label class="lbl">VAE (models/vae)<select id="vaeSel"></select></label>
+    </div>
+  </section>
+
+  <section>
+    <h3>LoRAs <button id="addLora" class="mini">+ Add</button></h3>
+    <div id="loras"></div>
+    <div id="loraWarn" class="warn hidden"></div>
+  </section>
+
+  <section id="ratioSec">
+    <h3>Aspect ratio</h3>
+    <div id="orientTabs" class="orientTabs"></div>
+    <div id="ratios" class="ratioGrid"></div>
+    <div class="label">Size</div>
+    <div id="tiers" class="tiers"></div>
+    <div id="sizeReadout" class="hint"></div>
+    <div id="ratioNote" class="hint hidden">Image → Image and Inpaint use the source image's shape.</div>
+  </section>
+
+  <section>
+    <h3>Presets <button id="editPresets" class="mini">Edit</button></h3>
+    <div class="label">Styles</div><div id="styles" class="chips"></div>
+    <div class="label">Characters</div><div id="chars" class="chips"></div>
+    <div class="label">Poses</div><div id="poseGroups"></div>
+    <div id="poseTip" class="hint hidden"></div>
+  </section>
+
+  <section>
+    <h3>Batch <span id="batchVal">1</span></h3>
+    <input id="batch" type="range" min="1" max="8" value="1">
+  </section>
+
+  <section id="regSec">
+    <h3>Regions <input id="regOn" type="checkbox" class="toggle" title="A separate prompt for each part of the image, e.g. one character on the left and one on the right"></h3>
+    <div id="regBox" class="hidden">
+      <div id="regLayouts" class="layoutGrid">
+        <button data-layout="left_right" title="Left / Right"><span class="lt"><i></i><i></i></span><span class="rn">Left · Right</span></button>
+        <button data-layout="left_middle_right" title="Left / Middle / Right"><span class="lt"><i></i><i></i><i></i></span><span class="rn">L · M · R</span></button>
+        <button data-layout="top_bottom" title="Top / Bottom"><span class="lt col"><i></i><i></i></span><span class="rn">Top · Bottom</span></button>
+      </div>
+      <div class="str" title="How far each area reaches into its neighbour, so the seam blends">Overlap <input id="regOverlap" type="range" min="0" max="0.3" step="0.01" value="0.1"><span id="regOverlapVal">10%</span></div>
+      <div class="hint">Put interactions like arm hugs in the shared prompt; for exact contact use Pose (ControlNet) with a 2-person reference.</div>
+      <div class="hint">LoRAs apply to the whole image, not to one region.</div>
+    </div>
+    <div id="regWarn" class="warn hidden"></div>
+  </section>
+
+  <section>
+    <h3>Pose (ControlNet) <input id="poseOn" type="checkbox" class="toggle" title="Use a pose reference"></h3>
+    <div id="poseBox" class="hidden">
+      <div id="poseDrop" class="dropzone">Click or drop a pose reference<br><small>photo, render or OpenPose skeleton</small></div>
+      <div id="poseWrap" class="hidden"><img id="posePreview" alt=""><button id="poseClear" class="mini" title="Remove">✕</button></div>
+      <input id="poseFile" type="file" accept="image/*" class="hidden">
+      <label class="row small"><input id="posePre" type="checkbox" checked> Detect pose (OpenPose preprocessor)</label>
+      <select id="poseModel" title="ControlNet model (models/controlnet)"></select>
+      <div class="str">Strength <input id="poseStr" type="range" min="0" max="1.5" step="0.05" value="0.8"><span id="poseStrVal">0.8</span></div>
+      <div class="str">End at <input id="poseEnd" type="range" min="0.1" max="1" step="0.05" value="1"><span id="poseEndVal">1</span></div>
+      <div id="poseWarn" class="warn hidden"></div>
+    </div>
+  </section>
+
+  <section>
+    <h3>Face detailer <input id="faceOn" type="checkbox" class="toggle" title="Fix faces after generating"></h3>
+    <div class="str">Denoise <input id="faceDn" type="range" min="0.1" max="0.8" step="0.05" value="0.4"><span id="faceDnVal">0.4</span></div>
+    <div class="hint">Also used by the ☺ button on gallery images.</div>
+    <div id="faceWarn" class="warn hidden">Impact Pack / Subpack not detected in ComfyUI. See SETUP_GUIDE.</div>
+  </section>
+
+  <section>
+    <h3>Hand detailer <input id="handOn" type="checkbox" class="toggle" title="Fix hands after generating (runs after the face pass)"></h3>
+    <div class="str">Denoise <input id="handDn" type="range" min="0.1" max="0.8" step="0.05" value="0.5"><span id="handDnVal">0.5</span></div>
+    <div class="hint">Also used by the ✋ button on gallery images. Overlapping or tiny hands: use Inpaint.</div>
+    <div id="handWarn" class="warn hidden"></div>
+  </section>
+
+  <details>
+    <summary>Advanced</summary>
+    <label>Seed (-1 = random)<input id="seed" type="number" value="-1"></label>
+    <label>Steps<input id="steps" type="number" min="1" max="100"></label>
+    <label>CFG<input id="cfg" type="number" step="0.5" min="1" max="20"></label>
+    <label>Sampler<select id="sampler"></select></label>
+    <label>Scheduler<select id="scheduler"></select></label>
+    <label class="row" id="qprefixRow"><input id="qprefix" type="checkbox" checked> Add quality tags</label>
+    <label>Upscaler<select id="upscaler"></select></label>
+  </details>
+</aside>
+
+<main>
+  <div id="promptBar">
+    <div id="modeTabs" class="tabs">
+      <button data-mode="txt2img" class="on">✦ Text → Image</button>
+      <button data-mode="img2img">⇄ Image → Image</button>
+      <button data-mode="inpaint">🖌 Inpaint</button>
+    </div>
+    <div id="srcPanel" class="hidden">
+      <img id="srcThumb" alt="" title="Source image">
+      <div class="srcInfo">
+        <div id="srcLabel" class="srcLabel"></div>
+        <div class="str">Denoise <input id="denoise" type="range" min="0.05" max="1" step="0.05" value="0.6"><span id="denoiseVal">0.6</span></div>
+        <div id="inpOpts" class="row small hidden">
+          <span>Grow mask</span><input id="grow" type="number" min="0" max="64" value="8" class="num">
+          <select id="inpMode" title="Blend keeps the original colors under the mask (any denoise). Fill paints brand-new content (denoise 1.0).">
+            <option value="blend">Blend (keep colors)</option><option value="fill">Fill (new content)</option>
+          </select>
+        </div>
+        <div class="row">
+          <button id="srcUpload" class="mini">Upload…</button>
+          <button id="maskEdit" class="mini hidden">🖌 Paint mask</button>
+          <span id="maskState" class="hint"></span>
+        </div>
+      </div>
+      <button id="srcClear" class="mini" title="Back to Text → Image">✕</button>
+      <input id="srcFile" type="file" accept="image/*" class="hidden">
+    </div>
+    <div id="promptRow">
+      <div id="sharedCol">
+        <div id="sharedLabel" class="plabel hidden">🌄 Shared scene <span>count tags, background, lighting, interactions</span></div>
+        <textarea id="prompt" placeholder="Describe your image… (Ctrl+Enter to generate)"></textarea>
+      </div>
+      <div id="regionBoxes" class="hidden"></div>
+    </div>
+    <textarea id="negative" placeholder="Negative prompt"></textarea>
+    <div class="promptActions">
+      <div id="activePresets" class="chips small"></div>
+      <div class="row">
+        <button id="trBtn" title="Translate a plain-English description into Danbooru tags (local LLM via Ollama)">✨ Translate</button>
+        <button id="tplBtn" title="Prompt templates">📋 Templates</button>
+        <select id="i2pMode" title="Image to prompt mode"><option value="both">Tags + Description</option><option value="tags">Tags</option><option value="caption">Description</option></select>
+        <button id="i2pBtn" title="Image to prompt (or drop/paste an image here)">🖼 → ✎</button>
+        <input id="i2pFile" type="file" accept="image/*" class="hidden">
+        <button id="generate" class="gradient">Generate</button>
+      </div>
+    </div>
+    <div id="progress" class="hidden"><div id="bar"></div><span id="progText"></span></div>
+  </div>
+
+  <div id="filters">
+    <input id="search" placeholder="Search prompts…">
+    <select id="fAlbum"><option value="">All images</option></select>
+    <select id="fKind">
+      <option value="">All types</option><option value="gen">Generated</option><option value="img2img">Image → Image</option>
+      <option value="inpaint">Inpainted</option><option value="face">Face fixed</option><option value="hands">Hands fixed</option><option value="upscale">Upscaled</option>
+    </select>
+    <select id="fModel"><option value="">All models</option></select>
+    <label class="row"><input id="fFav" type="checkbox"> Favorites</label>
+    <button id="manageAlbums" title="Create, rename and delete albums">📁 Albums</button>
+  </div>
+
+  <div id="gallery"></div>
+  <button id="more" class="hidden">Load more</button>
+</main>
+
+<div id="lightbox" class="hidden">
+  <div class="lbInner">
+    <div class="lbImgWrap">
+      <img id="lbImg" alt="" title="Click for full screen">
+      <button id="lbPrev" class="lbNav prev" title="Previous (←)">‹</button>
+      <button id="lbNext" class="lbNav next" title="Next (→)">›</button>
+      <div id="lbCount" class="lbCount"></div>
+    </div>
+    <div class="lbMeta">
+      <div id="lbInfo"></div>
+      <div><b class="lbLabel">Albums</b><div id="lbAlbums" class="chips small"></div></div>
+      <div class="lbBtns">
+        <button data-act="fav">☆ Favorite</button>
+        <button data-act="remix">↻ Remix</button>
+        <button data-act="img2img">⇄ Image → Image</button>
+        <button data-act="inpaint">🖌 Inpaint</button>
+        <button data-act="face">☺ Fix face</button>
+        <button data-act="hands">✋ Fix hands</button>
+        <button data-act="upscale">⤢ Upscale 2×</button>
+        <button data-act="i2p">✎ Image → Prompt</button>
+        <button data-act="album">📁 Album…</button>
+        <button data-act="download">⬇ Download</button>
+        <button data-act="delete" class="danger">🗑 Delete</button>
+      </div>
+    </div>
+    <button id="lbClose" class="close">✕</button>
+  </div>
+</div>
+
+
+<div id="viewer" class="hidden">
+  <div id="vStage"><img id="vImg" alt="" draggable="false"></div>
+  <button id="vPrev" class="lbNav prev" title="Previous (←)">‹</button>
+  <button id="vNext" class="lbNav next" title="Next (→)">›</button>
+  <div class="vBar">
+    <button id="vOut" title="Zoom out (−)">−</button>
+    <span id="vZoom">Fit</span>
+    <button id="vIn" title="Zoom in (+)">+</button>
+    <button id="vFit" title="Fit to screen (0)">Fit</button>
+    <button id="vReal" title="Actual size (1)">1:1</button>
+    <span id="vCount"></span>
+    <button id="vBack" title="Back to details (Esc)">☰ Details</button>
+  </div>
+  <div class="vHint">Scroll to zoom · drag to pan · double-click to zoom · ← → to browse · Esc for details</div>
+</div>
+
+<div id="presetModal" class="hidden">
+  <div class="modalInner">
+    <h3>Edit presets (JSON)</h3>
+    <textarea id="presetJson" spellcheck="false"></textarea>
+    <div class="row end">
+      <button id="presetCancel">Cancel</button>
+      <button id="presetSave" class="gradient">Save</button>
+    </div>
+  </div>
+</div>
+
+<div id="i2pModal" class="hidden">
+  <div class="modalInner">
+    <h3>Image → Prompt</h3>
+    <div class="i2pBody"><img id="i2pImg" alt=""><div class="i2pOut">
+      <div id="i2pStatus">Reading image…</div>
+      <label id="i2pCapWrap">Description<textarea id="i2pCap"></textarea></label>
+      <label id="i2pTagWrap">Tags<textarea id="i2pTags"></textarea></label>
+    </div></div>
+    <div class="row end">
+      <button id="i2pCancel">Cancel</button>
+      <button id="i2pAppend">Append to prompt</button>
+      <button id="i2pUse" class="gradient">Replace prompt</button>
+    </div>
+  </div>
+</div>
+
+<div id="maskModal" class="modal hidden">
+  <div class="maskInner">
+    <div class="maskTools">
+      <h3>Inpaint mask</h3>
+      <p class="hint">Paint over the part to redraw. Everything else is kept exactly.</p>
+      <div id="maskToolBtns" class="chips">
+        <button data-tool="brush" class="on">🖌 Brush</button>
+        <button data-tool="eraser">⌫ Eraser</button>
+      </div>
+      <div class="str">Size <input id="brush" type="range" min="4" max="200" value="40"><span id="brushVal">40</span></div>
+      <div class="row wrap">
+        <button id="maskUndo" class="mini">↶ Undo</button>
+        <button id="maskInvert" class="mini">◐ Invert</button>
+        <button id="maskClear" class="mini danger">Clear</button>
+      </div>
+      <p class="hint">Shortcuts: B brush · E eraser · [ ] size · Ctrl+Z undo</p>
+      <div class="row end">
+        <button id="maskCancel">Cancel</button>
+        <button id="maskDone" class="gradient">Use mask</button>
+      </div>
+    </div>
+    <div id="maskStage"><img id="maskImg" alt=""><canvas id="maskCv"></canvas></div>
+  </div>
+  <div id="brushCursor" class="hidden"></div>
+</div>
+
+<div id="tplModal" class="modal hidden">
+  <div class="modalInner wide">
+    <h3>Prompt templates <button id="tplClose" class="mini">✕</button></h3>
+    <div class="tplBody">
+      <div class="tplList">
+        <input id="tplSearch" placeholder="Filter templates…">
+        <div id="tplItems"></div>
+        <button id="tplNew">+ New template</button>
+      </div>
+      <div class="tplMain">
+        <div id="tplEmpty" class="hint">Pick a template on the left, or make one. Use {placeholders} like <code>{character} in {setting}</code>, with optional defaults: <code>{mood=serene}</code>.</div>
+        <div id="tplUse" class="hidden">
+          <h4 id="tplName"></h4>
+          <div id="tplFields"></div>
+          <div id="tplNote" class="tplNote hidden"></div>
+          <label class="lbl">Result<textarea id="tplPreview" readonly></textarea></label>
+          <div id="tplPreviewRegs" class="hidden"></div>
+          <div class="row end">
+            <button id="tplEdit">✎ Edit</button>
+            <button id="tplAppend">Insert at cursor</button>
+            <button id="tplReplace" class="gradient">Replace prompt</button>
+          </div>
+        </div>
+        <div id="tplForm" class="hidden">
+          <label class="lbl">Name<input id="tfName" maxlength="80"></label>
+          <label class="lbl">Category<input id="tfCat" placeholder="optional"></label>
+          <label class="lbl">Prompt text<textarea id="tfText" placeholder="{character}, {action} in {setting}, {lighting=soft warm} lighting"></textarea></label>
+          <label class="lbl">Negative (added to the negative prompt)<input id="tfNeg"></label>
+          <div class="row tfRegRow">
+            <label class="lbl">Region prompts (optional, one per line: left, right[, …])<textarea id="tfRegs" placeholder="{left character}, {left action}&#10;{right character}, {right action}"></textarea></label>
+            <label class="lbl">Layout<select id="tfLayout"><option value="">Auto</option><option value="left_right">Left / Right</option><option value="left_middle_right">Left / Middle / Right</option><option value="top_bottom">Top / Bottom</option></select></label>
+          </div>
+          <div id="tfFields" class="hint"></div>
+          <div class="row end">
+            <button id="tfDelete" class="danger">🗑 Delete</button>
+            <button id="tfCancel">Cancel</button>
+            <button id="tfSave" class="gradient">Save template</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="trModal" class="modal hidden">
+  <div class="modalInner wide">
+    <h3>✨ Prompt translator <button id="trClose" class="mini">✕</button></h3>
+    <div class="row wrap trTop">
+      <div id="trTarget" class="chips">
+        <button data-tt="tags" class="on" title="One tag prompt">Tags</button>
+        <button data-tt="regions" title="Shared scene + one prompt per character (for Regions)">Split into regions</button>
+      </div>
+      <label class="row small trModelLbl" title="Any model you've pulled with: ollama pull &lt;name&gt;">Model
+        <input id="trModel" list="trModels" spellcheck="false"></label>
+      <datalist id="trModels"></datalist>
+      <button id="trRun" class="gradient">Translate</button>
+    </div>
+    <div class="trBody">
+      <label class="lbl trSrcCol">Original (plain English)<textarea id="trSrc" spellcheck="true"
+        placeholder="e.g. Frieren and Fern sitting by a campfire at night. Fern hugs Frieren's arm."></textarea></label>
+      <div class="trOut">
+        <div id="trStatus" class="hint"></div>
+        <div id="trTagsOut">
+          <label class="lbl">Translated tags (editable)<textarea id="trTags"></textarea></label>
+          <label class="lbl">Suggested negatives<textarea id="trNeg" class="short"></textarea></label>
+        </div>
+        <div id="trRegOut" class="hidden">
+          <label class="lbl">Count<input id="trCount"></label>
+          <label class="lbl">Shared scene<textarea id="trShared" class="short"></textarea></label>
+          <div id="trRegs"></div>
+          <label class="lbl">Negative<textarea id="trRNeg" class="short"></textarea></label>
+        </div>
+        <label class="row small"><input id="trNegAdd" type="checkbox" checked> Add the negatives to the negative prompt</label>
+      </div>
+    </div>
+    <div class="row end">
+      <button id="trCancel">Cancel</button>
+      <button id="trAppend" title="Add to the end of your prompt">Append</button>
+      <button id="trReplace" class="gradient" title="Replace your prompt">Replace</button>
+      <button id="trToRegions" class="gradient hidden" title="Fill the Regions boxes (shared scene + one per character)">Send to regions</button>
+    </div>
+  </div>
+</div>
+
+<div id="albumModal" class="modal hidden">
+  <div class="modalInner">
+    <h3>Albums <button id="albumClose" class="mini">✕</button></h3>
+    <div id="albumList"></div>
+    <div class="row">
+      <input id="albumNew" placeholder="New album name" maxlength="60">
+      <button id="albumCreate" class="gradient">Create</button>
+    </div>
+  </div>
+</div>
+
+<div id="albumMenu" class="popover hidden"></div>
+<div id="toast" class="hidden"></div>
+<script src="app.js"></script>
+</body>
+</html>

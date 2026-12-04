@@ -1,0 +1,4 @@
+{
+  "_help": "Per-model engine family overrides, set by the Family dropdown next to the Model picker. Values: sdxl, sdxl_vpred, lumina2. Delete a line (or pick Auto) to go back to auto-detect.",
+  "overrides": {}
+}

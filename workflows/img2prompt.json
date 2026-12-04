@@ -1,0 +1,89 @@
+{
+  "1": {
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "Source image"
+    },
+    "inputs": {
+      "image": "SOURCE_IMAGE.png"
+    }
+  },
+  "2": {
+    "class_type": "WD14Tagger|pysssss",
+    "_meta": {
+      "title": "WD14 tagger"
+    },
+    "inputs": {
+      "image": [
+        "1",
+        0
+      ],
+      "model": "wd-eva02-large-tagger-v3",
+      "threshold": 0.35,
+      "character_threshold": 0.85,
+      "replace_underscore": true,
+      "trailing_comma": false,
+      "exclude_tags": ""
+    }
+  },
+  "3": {
+    "class_type": "ShowText|pysssss",
+    "_meta": {
+      "title": "Tags out"
+    },
+    "inputs": {
+      "text": [
+        "2",
+        0
+      ]
+    }
+  },
+  "4": {
+    "class_type": "DownloadAndLoadFlorence2Model",
+    "_meta": {
+      "title": "Florence-2 loader"
+    },
+    "inputs": {
+      "model": "microsoft/Florence-2-large",
+      "precision": "fp16",
+      "attention": "sdpa"
+    }
+  },
+  "5": {
+    "class_type": "Florence2Run",
+    "_meta": {
+      "title": "Florence-2 caption"
+    },
+    "inputs": {
+      "image": [
+        "1",
+        0
+      ],
+      "florence2_model": [
+        "4",
+        0
+      ],
+      "text_input": "",
+      "task": "more_detailed_caption",
+      "fill_mask": true,
+      "keep_model_loaded": false,
+      "max_new_tokens": 256,
+      "num_beams": 3,
+      "do_sample": false,
+      "output_mask_select": "",
+      "seed": 1
+    }
+  },
+  "6": {
+    "class_type": "ShowText|pysssss",
+    "_meta": {
+      "title": "Caption out"
+    },
+    "inputs": {
+      "text": [
+        "5",
+        2
+      ]
+    }
+  }
+}

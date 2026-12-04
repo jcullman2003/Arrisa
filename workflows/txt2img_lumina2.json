@@ -1,0 +1,216 @@
+{
+  "60": {
+    "class_type": "UNETLoader",
+    "_meta": {
+      "title": "Diffusion model (models/diffusion_models)"
+    },
+    "inputs": {
+      "unet_name": "YOUR_NETA_LUMINA_MODEL.safetensors",
+      "weight_dtype": "default"
+    }
+  },
+  "61": {
+    "class_type": "CLIPLoader",
+    "_meta": {
+      "title": "Text encoder, Gemma 2 2B (models/text_encoders)"
+    },
+    "inputs": {
+      "clip_name": "gemma_2_2b_fp16.safetensors",
+      "type": "lumina2"
+    }
+  },
+  "62": {
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "VAE (models/vae)"
+    },
+    "inputs": {
+      "vae_name": "ae.safetensors"
+    }
+  },
+  "2": {
+    "class_type": "LoraLoader",
+    "_meta": {
+      "title": "LoRA slot 1 (Lumina 2 LoRAs only)"
+    },
+    "inputs": {
+      "model": [
+        "60",
+        0
+      ],
+      "clip": [
+        "61",
+        0
+      ],
+      "lora_name": "LORA_1.safetensors",
+      "strength_model": 0.8,
+      "strength_clip": 0.8
+    }
+  },
+  "3": {
+    "class_type": "LoraLoader",
+    "_meta": {
+      "title": "LoRA slot 2 (Lumina 2 LoRAs only)"
+    },
+    "inputs": {
+      "model": [
+        "2",
+        0
+      ],
+      "clip": [
+        "2",
+        1
+      ],
+      "lora_name": "LORA_2.safetensors",
+      "strength_model": 0.8,
+      "strength_clip": 0.8
+    }
+  },
+  "4": {
+    "class_type": "LoraLoader",
+    "_meta": {
+      "title": "LoRA slot 3 (Lumina 2 LoRAs only)"
+    },
+    "inputs": {
+      "model": [
+        "3",
+        0
+      ],
+      "clip": [
+        "3",
+        1
+      ],
+      "lora_name": "LORA_3.safetensors",
+      "strength_model": 0.8,
+      "strength_clip": 0.8
+    }
+  },
+  "5": {
+    "class_type": "LoraLoader",
+    "_meta": {
+      "title": "LoRA slot 4 (Lumina 2 LoRAs only)"
+    },
+    "inputs": {
+      "model": [
+        "4",
+        0
+      ],
+      "clip": [
+        "4",
+        1
+      ],
+      "lora_name": "LORA_4.safetensors",
+      "strength_model": 0.8,
+      "strength_clip": 0.8
+    }
+  },
+  "63": {
+    "class_type": "ModelSamplingAuraFlow",
+    "_meta": {
+      "title": "Shift (Lumina 2)"
+    },
+    "inputs": {
+      "model": [
+        "5",
+        0
+      ],
+      "shift": 6.0
+    }
+  },
+  "6": {
+    "class_type": "CLIPTextEncode",
+    "_meta": {
+      "title": "Positive prompt (system prompt + plain sentences)"
+    },
+    "inputs": {
+      "clip": [
+        "5",
+        1
+      ],
+      "text": "You are an assistant designed to generate anime images based on textual prompts. <Prompt Start>\nFrieren from Sousou no Frieren sits by a campfire at night in a quiet forest. Warm firelight lights her face, and the sky above is full of stars."
+    }
+  },
+  "7": {
+    "class_type": "CLIPTextEncode",
+    "_meta": {
+      "title": "Negative prompt"
+    },
+    "inputs": {
+      "clip": [
+        "5",
+        1
+      ],
+      "text": "You are an assistant designed to generate low-quality images based on textual prompts. <Prompt Start>\nlow quality, worst quality, blurry, jpeg artifacts, watermark, signature, text, bad anatomy, deformed hands, extra fingers"
+    }
+  },
+  "8": {
+    "class_type": "EmptySD3LatentImage",
+    "_meta": {
+      "title": "Size and batch"
+    },
+    "inputs": {
+      "width": 832,
+      "height": 1216,
+      "batch_size": 1
+    }
+  },
+  "9": {
+    "class_type": "KSampler",
+    "_meta": {
+      "title": "Sampler"
+    },
+    "inputs": {
+      "model": [
+        "63",
+        0
+      ],
+      "positive": [
+        "6",
+        0
+      ],
+      "negative": [
+        "7",
+        0
+      ],
+      "latent_image": [
+        "8",
+        0
+      ],
+      "seed": 0,
+      "steps": 30,
+      "cfg": 4.5,
+      "sampler_name": "res_multistep",
+      "scheduler": "simple",
+      "denoise": 1.0
+    }
+  },
+  "10": {
+    "class_type": "VAEDecode",
+    "_meta": {
+      "title": "Decode"
+    },
+    "inputs": {
+      "samples": [
+        "9",
+        0
+      ],
+      "vae": [
+        "62",
+        0
+      ]
+    }
+  },
+  "11": {
+    "class_type": "SaveImage",
+    "_meta": {
+      "title": "Save"
+    },
+    "inputs": {
+      "images": [
+        "10",
+        0
+      ],
+      "filename_prefix": "arrisa/gen"
+    }
+  }
+}
