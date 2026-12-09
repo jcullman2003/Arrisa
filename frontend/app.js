@@ -286,15 +286,41 @@ async function changeFamily() {
   } catch (e) { toast("Couldn't save the family: " + errText(e), true); }
   syncFamilySelect(); applyFamily(true);
 }
+// ---------- model descriptions (hover a model in the list; the chosen one shows under the dropdown) ----------
+// Matched against the file name, first match wins, so the specific patterns come before the general ones.
+// Edit the text freely as you learn what each model is good at.
+const MODEL_NOTES = [
+  [/wai/i, "WAI-Illustrious: everyday all-rounder. Clean, polished anime with bright colors and good hands; knows lots of characters. Easiest to get good results with. Start here. Prompt with tags."],
+  [/noob.*v.?pred|v.?pred.*noob|v.?pred/i, "NoobAI v-pred: richer color and contrast, deep blacks, great lighting and night scenes. Pickier: low CFG (3.5–5) and the euler sampler (Arrisa sets these). Prompt with tags."],
+  [/noob/i, "NoobAI-XL: Illustrious trained on much more art. Knows more characters and artist styles and follows detailed tag prompts closely; a little less polished out of the box. Prompt with tags."],
+  [/neta|lumina/i, "Neta / NetaYume Lumina: understands full sentences, closest to how you write for PixAI Tsubaki. Good for whole-scene descriptions, poses and composition. Slower; no Regions or Pose. Prompt in plain sentences."],
+  [/illustrious/i, "Illustrious XL (base): the foundation the others are built on. Flexible but plain; needs stronger prompts and quality tags. Mostly a base for LoRAs, not everyday use. Prompt with tags."],
+  [/pony/i, "Pony Diffusion: popular SDXL anime/cartoon model with its own score_9-style quality tags. Most Illustrious LoRAs won't match it. Prompt with tags."],
+  [/animagine/i, "Animagine XL: older SDXL anime model with clean, classic anime style and good character knowledge. Prompt with tags."],
+];
+function modelNote(name) {
+  const hit = MODEL_NOTES.find(([re]) => re.test(name || ""));
+  if (hit) return hit[1];
+  const fam = (S.opts.model_info || {})[name]?.auto || ((S.opts.unets || []).includes(name) ? "lumina2" : "sdxl");
+  return fam === "lumina2" ? "Natural-language model: prompt in plain sentences." : "SDXL tag model (no description yet): prompt with tags. Check its model page for recommended settings.";
+}
+function showModelNote() {
+  const n = modelNote($("#model").value);
+  $("#model").title = n;
+  $("#modelNote").textContent = n;
+  $("#modelNote").classList.toggle("hidden", !$("#model").value);
+}
+
 function fillModels(saved) {
   const ck = S.opts.checkpoints || [], un = (S.opts.unets || []).filter(u => !ck.includes(u));
-  const opt = n => `<option${n === saved ? " selected" : ""}>${esc(n)}</option>`;
+  const opt = n => `<option title="${esc(modelNote(n))}"${n === saved ? " selected" : ""}>${esc(n)}</option>`;
   $("#model").innerHTML = un.length
     ? `<optgroup label="Checkpoints">${ck.map(opt).join("")}</optgroup><optgroup label="Diffusion models (split files)">${un.map(opt).join("")}</optgroup>`
     : ck.map(opt).join("");
   const pick = (sel, list, key, like) => { const s = store.get(key); fill($(sel), list, list.includes(s) ? s : list.find(x => like.test(x)) || list[0]); };
   pick("#textEnc", S.opts.text_encoders || [], "arrisa.textenc", /gemma/i);
   pick("#vaeSel", S.opts.vaes || [], "arrisa.vae", /^ae\b|flux|lumina/i);
+  showModelNote();
 }
 
 // ---------- LoRAs ----------
@@ -817,11 +843,11 @@ function hideAlbumMenu() { $("#albumMenu").classList.add("hidden"); S.menuItem =
 
 function renderAlbumModal() {
   $("#albumList").innerHTML = S.albums.length ? S.albums.map(a => `<div class="albRow" data-id="${a.id}">
-      ${a.cover ? `<img src="${imgSrc({ file: a.cover })}" alt="">` : '<div class="noCover"></div>'}
+      ${a.cover ? `<img data-open src="${imgSrc({ file: a.cover })}" alt="" title="Open album">` : '<div class="noCover" data-open title="Open album"></div>'}
       <input value="${esc(a.name)}" maxlength="60" title="Rename: edit and press Enter">
-      <span class="cnt">${a.count} image${a.count === 1 ? "" : "s"}</span>
+      <span class="cnt" data-open title="Open album">${a.count} image${a.count === 1 ? "" : "s"}</span>
       ${a.cover_id ? '<button data-rc title="Go back to using the first image as the cover">↺</button>' : ""}
-      <button data-v title="Show in gallery">👁</button><button data-d class="danger" title="Delete album (images stay)">🗑</button></div>`).join("")
+      <button data-v class="gradient" title="Open this album in the gallery">Open</button><button data-d class="danger" title="Delete album (images stay)">🗑</button></div>`).join("")
     : `<div class="hint">No albums yet. Create one below, then use 📁 on any image.</div>`;
   $$("#albumList .albRow").forEach(row => {
     const id = +row.dataset.id, inp = row.querySelector("input"), a = S.albums.find(x => x.id === id);
@@ -833,7 +859,9 @@ function renderAlbumModal() {
     };
     inp.onkeydown = e => { if (e.key === "Enter") inp.blur(); };
     inp.onblur = rename;
-    row.querySelector("[data-v]").onclick = () => { $("#fAlbum").value = id; $("#albumModal").classList.add("hidden"); setSelecting(false); loadGallery(true); };
+    const open = () => { $("#fAlbum").value = id; $("#albumModal").classList.add("hidden"); setSelecting(false); loadGallery(true); };
+    row.querySelector("[data-v]").onclick = open;
+    row.querySelectorAll("[data-open]").forEach(el => el.onclick = open);
     const rc = row.querySelector("[data-rc]");
     if (rc) rc.onclick = async () => {
       try { await post(`/api/albums/${id}`, { clear_cover: true }, "PATCH"); toast("Cover reset"); await loadAlbums(); }
@@ -1675,7 +1703,7 @@ function bind() {
   bindTranslator();
   bindExtras();
   $("#generate").onclick = generate;
-  $("#model").onchange = () => { store.set("arrisa.model", $("#model").value); syncFamilySelect(); applyFamily(true); };
+  $("#model").onchange = () => { store.set("arrisa.model", $("#model").value); showModelNote(); syncFamilySelect(); applyFamily(true); };
   $("#family").onchange = changeFamily;
   $("#textEnc").onchange = () => store.set("arrisa.textenc", $("#textEnc").value);
   $("#vaeSel").onchange = () => store.set("arrisa.vae", $("#vaeSel").value);

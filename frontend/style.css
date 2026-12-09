@@ -313,3 +313,6 @@ label.row.disabled{opacity:.5}
 #gallery{min-height:240px}
 #gallery.selecting .card .ov{display:none}
 #selectBtn.on{background:var(--grad);border-color:transparent}
+#modelNote{color:var(--text);opacity:.8;line-height:1.35}
+.fLbl{color:var(--dim);font-size:13px;margin-right:-4px;white-space:nowrap}
+.albRow [data-open]{cursor:pointer}.albRow .cnt[data-open]:hover{color:var(--text);text-decoration:underline}

@@ -38,7 +38,8 @@
         <option value="lumina2">Natural-language (Lumina 2)</option>
       </select>
     </div>
-    <div id="famHint" class="hint hidden"></div>
+    <div id="modelNote" class="hint hidden"></div>
+<div id="famHint" class="hint hidden"></div>
     <div id="luminaFiles" class="hidden">
       <label class="lbl">Text encoder (models/text_encoders)<select id="textEnc"></select></label>
       <label class="lbl">VAE (models/vae)<select id="vaeSel"></select></label>
@@ -180,6 +181,7 @@
 
   <div id="filters">
     <input id="search" placeholder="Search prompts…">
+    <label class="row fLbl" for="fAlbum">Album:</label>
     <select id="fAlbum"><option value="">All images</option></select>
     <select id="fKind">
       <option value="">All types</option><option value="gen">Generated</option><option value="img2img">Image → Image</option>
