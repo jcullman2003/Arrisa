@@ -1,5 +1,5 @@
 """Arrisa backend: run with  python server.py"""
-import base64, json, queue, random, re, struct, threading, time, uuid
+import base64, hashlib, json, queue, random, re, struct, threading, time, uuid, zlib
 from pathlib import Path
 from typing import List, Optional
 
@@ -21,7 +21,8 @@ jobs = {}                 # job_id -> status dict
 work_q = queue.Queue()    # one GPU, one job at a time
 file_lock = threading.Lock()   # presets.json / templates.json writes
 
-PREFIX = {"gen": "gen", "img2img": "i2i", "inpaint": "inp", "face": "face", "hands": "hand", "upscale": "up"}
+PREFIX = {"gen": "gen", "img2img": "i2i", "inpaint": "inp", "face": "face", "hands": "hand", "upscale": "up",
+          "imported": "imp"}
 EXTRA_KEYS = ("denoise", "megapixels", "grow", "inpaint_mode", "face", "face_denoise", "hands", "hand_denoise",
               "controlnet", "source", "regions", "family", "loader", "text_encoder", "vae")
 FAMILY_KEYS = ("family", "loader", "text_encoder", "vae")
@@ -142,6 +143,35 @@ class AlbumImages(BaseModel):
     image_ids: List[int]
 
 
+class AlbumMove(BaseModel):
+    image_ids: List[int]
+    where: str = "before"                  # before | after | top | bottom
+    target_id: Optional[int] = None        # the image to drop before / after
+
+
+class AlbumOrder(BaseModel):
+    image_ids: List[int]                   # the full new order (missing ones keep their order at the end)
+
+
+class AlbumSettings(BaseModel):
+    sort: Optional[str] = None             # custom | newest | oldest | favorites
+    cover_id: Optional[int] = None         # image to use as the album cover
+    clear_cover: bool = False              # back to "first image"
+
+
+class AlbumTransfer(BaseModel):
+    image_ids: List[int]
+    to_album: int
+    move: bool = False                     # False = copy (stays in this album too)
+
+
+class ImportIn(BaseModel):
+    image_b64: str                         # data URL or raw base64
+    name: str = ""                         # original file name (shown in the details)
+    modified: Optional[float] = None       # file's last-modified time in seconds; used as the image date
+    album_id: Optional[int] = None         # also add it to this album
+
+
 def _clean_tags(t):
     drop = {x.strip() for x in I2P["strip_tags"].split(",")}
     return ", ".join(x.strip() for x in t.split(",") if x.strip() and x.strip() not in drop)
@@ -179,6 +209,157 @@ def _interrogate(uploaded, mode):
     caption = out.get("6", "").strip()
     prompt = ", ".join(x for x in (caption.rstrip("."), tags) if x)
     return {"tags": tags, "caption": caption, "prompt": prompt}
+
+
+# ---------- import (v3) ----------
+IMPORT_EXT = {b"\x89PNG": "png", b"\xff\xd8\xff": "jpg", b"GIF8": "gif", b"RIFF": "webp"}
+
+
+def _sniff(raw):
+    for magic, ext in IMPORT_EXT.items():
+        if raw.startswith(magic):
+            if ext == "webp" and raw[8:12] != b"WEBP":
+                return None
+            return ext
+    return None
+
+
+def _img_size(raw, ext):
+    try:
+        if ext == "png":
+            return _png_size(raw)
+        if ext == "gif":
+            return struct.unpack("<HH", raw[6:10])
+        if ext == "webp":
+            ch = raw[12:16]
+            if ch == b"VP8 ":
+                w, h = struct.unpack("<HH", raw[26:30]); return w & 0x3FFF, h & 0x3FFF
+            if ch == b"VP8L":
+                b = raw[21:25]
+                return 1 + (((b[1] & 0x3F) << 8) | b[0]), 1 + (((b[3] & 0xF) << 10) | (b[2] << 2) | ((b[1] & 0xC0) >> 6))
+            if ch == b"VP8X":
+                return 1 + int.from_bytes(raw[24:27], "little"), 1 + int.from_bytes(raw[27:30], "little")
+        if ext == "jpg":
+            i = 2
+            while i + 9 < len(raw):
+                if raw[i] != 0xFF:
+                    i += 1; continue
+                m = raw[i + 1]
+                if m in (0xD8, 0x01) or 0xD0 <= m <= 0xD7:
+                    i += 2; continue
+                ln = struct.unpack(">H", raw[i + 2:i + 4])[0]
+                if m in (0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF):
+                    h, w = struct.unpack(">HH", raw[i + 5:i + 9]); return w, h
+                i += 2 + ln
+    except Exception:
+        pass
+    return None, None
+
+
+def _png_text(raw):
+    """All tEXt / zTXt / iTXt chunks of a PNG as {keyword: text}."""
+    out, i = {}, 8
+    while i + 8 <= len(raw):
+        ln = struct.unpack(">I", raw[i:i + 4])[0]
+        typ, data = raw[i + 4:i + 8], raw[i + 8:i + 8 + ln]
+        i += 12 + ln
+        try:
+            if typ == b"tEXt":
+                k, v = data.split(b"\0", 1); out[k.decode("latin-1")] = v.decode("latin-1")
+            elif typ == b"zTXt":
+                k, v = data.split(b"\0", 1); out[k.decode("latin-1")] = zlib.decompress(v[1:]).decode("latin-1")
+            elif typ == b"iTXt":
+                k, rest = data.split(b"\0", 1)
+                comp, rest = rest[0], rest[2:]
+                _lang, rest = rest.split(b"\0", 1); _tk, text = rest.split(b"\0", 1)
+                out[k.decode("latin-1")] = (zlib.decompress(text) if comp else text).decode("utf-8", "replace")
+        except Exception:
+            continue
+        if typ == b"IEND":
+            break
+    return out
+
+
+def _parse_a1111(text):
+    """'prompt\nNegative prompt: ...\nSteps: 28, Sampler: Euler a, CFG scale: 5, Seed: 1, Size: 832x1216, Model: x'"""
+    p = {}
+    lines = text.strip().split("\n")
+    settings = lines.pop() if lines and re.match(r"^\s*Steps:", lines[-1]) else ""
+    body = "\n".join(lines)
+    if "Negative prompt:" in body:
+        pos, neg = body.split("Negative prompt:", 1); p["prompt"], p["negative"] = pos.strip(), neg.strip()
+    else:
+        p["prompt"] = body.strip()
+    kv = dict(m.groups() for m in re.finditer(r"([A-Za-z][A-Za-z0-9 ]*?):\s*(\"[^\"]*\"|[^,]+)", settings))
+    num = lambda k, f: (lambda v: f(v) if v is not None else None)(kv.get(k, "").strip() or None)
+    try:
+        p["steps"] = num("Steps", int); p["cfg"] = num("CFG scale", float); p["seed"] = num("Seed", int)
+    except ValueError:
+        pass
+    if kv.get("Sampler"): p["sampler"] = kv["Sampler"].strip()
+    if kv.get("Schedule type"): p["scheduler"] = kv["Schedule type"].strip()
+    if kv.get("Model"): p["model"] = kv["Model"].strip()
+    return {k: v for k, v in p.items() if v not in (None, "")}
+
+
+def _parse_comfy(text):
+    """Best effort for a ComfyUI 'prompt' graph: positive / negative text and the first sampler's settings."""
+    try:
+        g = json.loads(text)
+    except ValueError:
+        return {}
+    p = {}
+    for node in g.values():
+        if not isinstance(node, dict):
+            continue
+        ins, ct = node.get("inputs", {}), node.get("class_type", "")
+        if "KSampler" in ct and "seed" not in p:
+            for k_in, k_out in (("seed", "seed"), ("noise_seed", "seed"), ("steps", "steps"), ("cfg", "cfg"),
+                                ("sampler_name", "sampler"), ("scheduler", "scheduler")):
+                if isinstance(ins.get(k_in), (int, float, str)):
+                    p.setdefault(k_out, ins[k_in])
+            for k_in, k_out in (("positive", "prompt"), ("negative", "negative")):
+                ref = ins.get(k_in)
+                if isinstance(ref, list) and ref:
+                    t = g.get(str(ref[0]), {}).get("inputs", {}).get("text")
+                    if isinstance(t, str):
+                        p.setdefault(k_out, t)
+        if "CheckpointLoader" in ct and isinstance(ins.get("ckpt_name"), str):
+            p.setdefault("model", ins["ckpt_name"])
+    return p
+
+
+def _read_meta(raw, ext):
+    if ext != "png":
+        return {}
+    t = _png_text(raw)
+    if t.get("parameters"):
+        return _parse_a1111(t["parameters"])
+    if t.get("prompt"):
+        return _parse_comfy(t["prompt"])
+    return {}
+
+
+def import_image(raw, name="", modified=None):
+    """Copy one picture into the gallery. Returns (image_id, duplicate?)."""
+    ext = _sniff(raw)
+    if not ext:
+        raise HTTPException(415, f"{name or 'File'}: not a PNG, JPG, WebP or GIF")
+    digest = hashlib.sha256(raw).hexdigest()
+    dup = db.find_by_hash(digest)
+    if dup:
+        return dup, True
+    w, h = _img_size(raw, ext)
+    meta = _read_meta(raw, ext)
+    OUTPUTS.mkdir(parents=True, exist_ok=True)
+    fname = f"imp_{time.strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}.{ext}"
+    (OUTPUTS / fname).write_bytes(raw)
+    params = dict(meta, width=w, height=h)
+    extra = {"source": "import", "original_name": name[:200]} if name else {"source": "import"}
+    if meta:
+        extra["metadata"] = True
+    created = modified if modified and 0 < modified < time.time() + 86400 else None
+    return db.add(fname, params, kind="imported", extra=extra, file_hash=digest, created=created), False
 
 
 # ---------- worker ----------
@@ -379,7 +560,7 @@ def _source(p, files):
 @app.get("/api/status")
 def status():
     return {"comfy": comfy.is_up(), "ollama": translator.is_up(), "translator_model": TRANSLATOR["model"],
-            "queue": work_q.qsize(), "defaults": dict(DEFAULTS, families=FAMILIES)}
+            "queue": work_q.qsize(), "defaults": dict(DEFAULTS, families=FAMILIES, max_upload_mb=MAX_UPLOAD_MB)}
 
 
 @app.get("/api/models")
@@ -498,8 +679,19 @@ def job_status(job_id: str):
 
 @app.get("/api/gallery")
 def gallery(q: str = "", model: str = "", lora: str = "", favorites: bool = False,
-            limit: int = 60, offset: int = 0, album: int = 0, kind: str = ""):
-    return db.search(q, model, lora, favorites, min(limit, 200), offset, album, kind)
+            limit: int = 60, offset: int = 0, album: int = 0, kind: str = "", sort: str = ""):
+    return db.search(q, model, lora, favorites, min(limit, 200), offset, album, kind, sort)
+
+
+@app.post("/api/import")
+def import_one(req: ImportIn):
+    """One picture per call (the page sends a folder file by file and shows progress)."""
+    if req.album_id and not db.get_album(req.album_id):
+        raise HTTPException(404, "Album not found")
+    image_id, dup = import_image(_decode(req.image_b64), req.name, req.modified)
+    if req.album_id:
+        db.add_to_album(req.album_id, [image_id])
+    return {"id": image_id, "duplicate": dup}
 
 
 @app.get("/api/gallery/{image_id}")
@@ -580,6 +772,53 @@ def album_add(album_id: int, body: AlbumImages):
 def album_remove(album_id: int, image_id: int):
     db.remove_from_album(album_id, image_id)
     return {"ok": True}
+
+
+def _album_or_404(album_id):
+    a = db.get_album(album_id)
+    if not a:
+        raise HTTPException(404, "Album not found")
+    return a
+
+
+@app.post("/api/albums/{album_id}/remove")
+def album_remove_many(album_id: int, body: AlbumImages):
+    _album_or_404(album_id)
+    return {"ok": True, "removed": db.remove_many_from_album(album_id, body.image_ids)}
+
+
+@app.post("/api/albums/{album_id}/move")
+def album_move(album_id: int, body: AlbumMove):
+    """Drag-and-drop and Move to top / bottom inside one album."""
+    _album_or_404(album_id)
+    if body.where not in ("before", "after", "top", "bottom"):
+        raise HTTPException(400, "where must be before, after, top or bottom")
+    return {"ok": True, "order": db.move_in_album(album_id, body.image_ids, body.where, body.target_id)}
+
+
+@app.put("/api/albums/{album_id}/order")
+def album_order(album_id: int, body: AlbumOrder):
+    _album_or_404(album_id)
+    db.set_album_order(album_id, body.image_ids)
+    return {"ok": True}
+
+
+@app.patch("/api/albums/{album_id}")
+def album_settings(album_id: int, body: AlbumSettings):
+    """Sort choice and cover image."""
+    _album_or_404(album_id)
+    try:
+        db.set_album_settings(album_id, body.sort, body.cover_id, body.clear_cover)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return db.get_album(album_id)
+
+
+@app.post("/api/albums/{album_id}/transfer")
+def album_transfer(album_id: int, body: AlbumTransfer):
+    """Copy or move selected images to another album."""
+    _album_or_404(album_id); _album_or_404(body.to_album)
+    return {"ok": True, "added": db.transfer(album_id, body.to_album, body.image_ids, body.move)}
 
 
 # ---------- presets ----------

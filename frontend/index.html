@@ -184,10 +184,40 @@
     <select id="fKind">
       <option value="">All types</option><option value="gen">Generated</option><option value="img2img">Image → Image</option>
       <option value="inpaint">Inpainted</option><option value="face">Face fixed</option><option value="hands">Hands fixed</option><option value="upscale">Upscaled</option>
+      <option value="imported">Imported</option>
     </select>
     <select id="fModel"><option value="">All models</option></select>
     <label class="row"><input id="fFav" type="checkbox"> Favorites</label>
     <button id="manageAlbums" title="Create, rename and delete albums">📁 Albums</button>
+    <button id="selectBtn" title="Select several images (or Ctrl+click / Shift+click any image)">☑ Select</button>
+    <button id="importBtn" title="Bring images from your PC into the gallery">⬆ Import</button>
+  </div>
+
+  <div id="albumBar" class="hidden">
+    <span id="abTitle"></span>
+    <label class="row small">Sort
+      <select id="abSort">
+        <option value="custom">Custom (drag to arrange)</option>
+        <option value="newest">Newest first</option>
+        <option value="oldest">Oldest first</option>
+        <option value="favorites">Favorites first</option>
+      </select>
+    </label>
+    <span id="abHint" class="small"></span>
+  </div>
+
+  <div id="selBar" class="hidden">
+    <b id="selCount">0 selected</b>
+    <button data-s="all" class="mini">Select all</button>
+    <button data-s="none" class="mini">Clear</button>
+    <span class="sep"></span>
+    <button data-s="copy" title="Add the selected images to an album (they stay where they are)">📁 Add to album…</button>
+    <button data-s="move" class="inAlbum" title="Move to another album (removed from this one)">➜ Move to album…</button>
+    <button data-s="top" class="inAlbum" title="Move to the top of this album">⤒ Top</button>
+    <button data-s="bottom" class="inAlbum" title="Move to the bottom of this album">⤓ Bottom</button>
+    <button data-s="cover" class="inAlbum" title="Use the selected image as this album's cover">🖼 Set cover</button>
+    <button data-s="remove" class="inAlbum danger" title="Take out of this album (images stay in the gallery)">✕ Remove from album</button>
+    <button data-s="done" class="gradient">Done</button>
   </div>
 
   <div id="gallery"></div>
@@ -387,6 +417,29 @@
     </div>
   </div>
 </div>
+
+<div id="impModal" class="modal hidden">
+  <div class="modalInner">
+    <h3>Import images <button id="impClose" class="mini">✕</button></h3>
+    <div id="impDrop" class="dropzone">Drop images or whole folders here<br>
+      <small>PNG, JPG, WebP or GIF. Arrisa saves copies; your originals stay where they are.</small></div>
+    <div class="row impRow">
+      <button id="impPickFiles">Choose files…</button>
+      <button id="impPickDir">Choose a folder…</button>
+      <label class="row small impAlb">Also add to <select id="impAlbum"></select></label>
+    </div>
+    <div id="impProg" class="hidden">
+      <div class="impBar"><div id="impBarFill"></div></div>
+      <div class="row"><span id="impText" class="small"></span><button id="impStop" class="mini danger">Stop</button></div>
+      <div id="impErrs" class="hint"></div>
+    </div>
+    <div class="hint">Files already in your gallery are skipped (if you picked an album they're still added to it).
+      Prompts and settings are read from PNGs saved by ComfyUI or A1111/Forge when they're in the file;
+      most website downloads (PixAI included) have none, so those come in as image only.</div>
+  </div>
+</div>
+<input id="impFiles" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden>
+<input id="impDir" type="file" webkitdirectory multiple hidden>
 
 <div id="albumMenu" class="popover hidden"></div>
 <div id="toast" class="hidden"></div>

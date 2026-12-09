@@ -279,3 +279,37 @@ label.row.disabled{opacity:.5}
 #tplPreviewRegs{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:6px}
 #tplPreviewRegs textarea{min-height:56px}
 .tplNote{font-size:12px;color:var(--a1)}
+
+/* ---------- v4: import, album order, selection ---------- */
+.card .badge.k-imported{background:linear-gradient(135deg,#64748b,#0ea5e9)}
+#albumBar,#selBar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:-6px 0 14px;padding:8px 12px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+#albumBar select{width:210px}
+#abTitle{font-weight:600}
+#abHint{margin-left:auto}
+#selBar{position:sticky;top:0;z-index:6;border-color:var(--a1);box-shadow:0 6px 18px #0007}
+#selBar .sep{flex:1}
+#selBar button:disabled{opacity:.4;cursor:default;border-color:var(--line)}
+#selBar:not(.album) .inAlbum{display:none}
+/* album view: row-by-row grid so the order reads left to right, top to bottom */
+#gallery.albumMode{columns:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;align-items:start}
+#gallery.albumMode .card{margin-bottom:0}
+#gallery.dragMode .card{cursor:grab}
+.card.dragging{opacity:.35}
+.card.dropB{box-shadow:-4px 0 0 0 var(--a2)}
+.card.dropA{box-shadow:4px 0 0 0 var(--a2)}
+.card .chk{position:absolute;top:8px;right:8px;width:22px;height:22px;border-radius:50%;border:2px solid #fff;background:#0006;display:none;align-items:center;justify-content:center;font-size:13px;font-weight:700}
+#gallery.selecting .card .chk{display:flex}
+#gallery.selecting .card{cursor:pointer}
+#gallery.selecting .card .fav{display:none}
+.card.selected{outline:3px solid var(--a1);outline-offset:-3px}
+.card.selected .chk{display:flex;background:var(--grad);border-color:transparent}
+#gallery.fileDrop{outline:2px dashed var(--a2);outline-offset:6px;border-radius:12px}
+.impRow{margin:10px 0}.impAlb{margin-left:auto}.impAlb select{width:220px}
+.impBar{height:10px;background:var(--panel2);border-radius:999px;overflow:hidden;margin:6px 0}
+#impBarFill{height:100%;width:0;background:var(--grad);transition:width .2s}
+#impText{flex:1}
+.popover .pick{text-align:left;display:flex;gap:6px;align-items:center}
+.popover .pick span{margin-left:auto;color:var(--dim);font-size:11px}
+#gallery{min-height:240px}
+#gallery.selecting .card .ov{display:none}
+#selectBtn.on{background:var(--grad);border-color:transparent}

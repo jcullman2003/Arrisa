@@ -66,6 +66,8 @@ Everything binds to **127.0.0.1 only**, so nothing on the network can reach it.
 
 **Gallery**
 - Searchable history with full settings, favorites, albums, and filters by model, type or album
+- **Import** images from your PC: files, whole folders, or drag-and-drop onto the gallery. Copies are saved, duplicates are skipped, and prompts and settings are read from ComfyUI / A1111 PNGs
+- **Organize albums**: drag to rearrange, sort (Custom / Newest / Oldest / Favorites first), choose a cover, and select several images to add, move, send to the top or bottom, or remove
 - Remix: reload any image's exact settings
 - Lightbox with ← → browsing, plus a full-screen viewer with zoom and pan
 

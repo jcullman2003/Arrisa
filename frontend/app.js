@@ -18,8 +18,8 @@ const toast = (msg, err = false) => {
 const imgSrc = it => `/images/${encodeURIComponent(it.file)}`;
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const fileToDataURL = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
-const KIND = { gen: "Generated", img2img: "Image → Image", inpaint: "Inpainted", face: "Face fixed", hands: "Hands fixed", upscale: "Upscaled 2×" };
-const BADGE = { upscale: "2×", img2img: "I2I", inpaint: "INP", face: "FACE", hands: "HAND" };
+const KIND = { gen: "Generated", img2img: "Image → Image", inpaint: "Inpainted", face: "Face fixed", hands: "Hands fixed", upscale: "Upscaled 2×", imported: "Imported" };
+const BADGE = { upscale: "2×", img2img: "I2I", inpaint: "INP", face: "FACE", hands: "HAND", imported: "IMP" };
 const MODE_LABEL = { txt2img: "Generate", img2img: "Transform", inpaint: "Inpaint" };
 
 const RATIOS = [{"id": "portrait-4x5", "orient": "portrait", "name": "4:5", "r": "4:5", "sizes": [[704, 832], [896, 1152], [1152, 1408], [1344, 1728]]}, {"id": "portrait-3x4", "orient": "portrait", "name": "3:4", "r": "3:4", "sizes": [[640, 896], [896, 1152], [1088, 1472], [1344, 1792]]}, {"id": "portrait-2x3", "orient": "portrait", "name": "2:3", "r": "2:3", "sizes": [[640, 960], [832, 1280], [1024, 1536], [1280, 1856]]}, {"id": "portrait-9x16", "orient": "portrait", "name": "9:16", "r": "9:16", "sizes": [[576, 1024], [768, 1344], [960, 1728], [1152, 2048]]}, {"id": "portrait-1x2", "orient": "portrait", "name": "1:2", "r": "1:2", "sizes": [[512, 1088], [704, 1472], [896, 1792], [1088, 2176]]}, {"id": "landscape-5x4", "orient": "landscape", "name": "5:4", "r": "5:4", "sizes": [[832, 704], [1152, 896], [1408, 1152], [1728, 1344]]}, {"id": "landscape-4x3", "orient": "landscape", "name": "4:3", "r": "4:3", "sizes": [[896, 640], [1152, 896], [1472, 1088], [1792, 1344]]}, {"id": "landscape-3x2", "orient": "landscape", "name": "3:2", "r": "3:2", "sizes": [[960, 640], [1280, 832], [1536, 1024], [1856, 1280]]}, {"id": "landscape-16x9", "orient": "landscape", "name": "16:9", "r": "16:9", "sizes": [[1024, 576], [1344, 768], [1728, 960], [2048, 1152]]}, {"id": "landscape-2x1", "orient": "landscape", "name": "2:1", "r": "2:1", "sizes": [[1088, 512], [1472, 704], [1792, 896], [2176, 1088]]}, {"id": "square", "orient": "square", "name": "1:1", "r": "1:1", "sizes": [[768, 768], [1024, 1024], [1280, 1280], [1536, 1536]]}];
@@ -29,7 +29,8 @@ const TIER_NAMES = ["Small", "Medium", "Large", "Extra large"];
 const S = { defaults: {}, opts: { loras: [], controlnets: [], features: {} }, presets: { styles: [], characters: [] },
             items: {}, active: new Set(), size: [832, 1216], ratio: "portrait-2x3", orient: null, tier: 1, offset: 0, current: null, busy: false,
             mode: "txt2img", src: null, pendingMode: null, pose: null, family: "sdxl",
-            albums: [], templates: [], tpl: null, caret: null };
+            albums: [], templates: [], tpl: null, caret: null,
+            sel: new Set(), selecting: false, lastSel: null, album: null, dragOK: false, dragIds: null, importing: null };
 
 
 // ---------- appearance ----------
@@ -519,8 +520,8 @@ async function runSingle(url, body, it, doneMsg) {   // one-image jobs: upscale,
 function card(it) {
   S.items[it.id] = it;
   const c = document.createElement("div");
-  c.className = "card"; c.dataset.id = it.id;
-  c.innerHTML = `<img loading="lazy" src="${imgSrc(it)}" alt="">
+  c.className = "card" + (S.sel.has(it.id) ? " selected" : ""); c.dataset.id = it.id;
+  c.innerHTML = `<img loading="lazy" src="${imgSrc(it)}" alt="" draggable="false"><span class="chk">✓</span>
     ${BADGE[it.kind] ? `<span class="badge k-${it.kind}">${BADGE[it.kind]}</span>` : ""}
     ${it.favorite ? '<span class="fav">★</span>' : ""}
     <div class="ov"><button data-a="fav" title="Favorite">${it.favorite ? "★" : "☆"}</button>
@@ -530,20 +531,30 @@ function card(it) {
     <button data-a="album" title="Add to album">📁</button>
     <button data-a="download" title="Download">⬇</button><button data-a="delete" title="Delete">🗑</button></div>`;
   c.onclick = e => {
+    if (S.selecting || e.ctrlKey || e.metaKey || e.shiftKey) {      // pick several
+      e.preventDefault(); e.stopPropagation();
+      if (!S.selecting) setSelecting(true);
+      return toggleSel(it.id, e.shiftKey);
+    }
     const b = e.target.closest("button"), a = b?.dataset.a;
     if (a) { e.stopPropagation(); act(a, it, c, b); } else openLightbox(S.items[it.id] || it);
   };
+  bindCardDrag(c);
   return c;
 }
 
 let searchTimer;
+let galleryReq = 0;
 async function loadGallery(reset) {
+  const req = ++galleryReq;                     // a newer load wins; stops double cards on quick filter changes
   if (reset) { S.offset = 0; $("#gallery").innerHTML = ""; }
+  updateAlbumBar();
   const q = new URLSearchParams({ q: $("#search").value, model: $("#fModel").value,
     favorites: $("#fFav").checked, album: $("#fAlbum").value || 0, kind: $("#fKind").value,
     limit: 60, offset: S.offset });
   try {
     const items = await api(`/api/gallery?${q}`);
+    if (req !== galleryReq) return;
     items.forEach(i => $("#gallery").append(card(i)));
     S.offset += items.length;
     $("#more").classList.toggle("hidden", items.length < 60);
@@ -580,6 +591,7 @@ async function act(a, it, cardEl, btn) {
       if (!confirm("Delete this image permanently?")) return;
       await api(`/api/gallery/${it.id}`, { method: "DELETE" });
       document.querySelector(`.card[data-id="${it.id}"]`)?.remove(); closeLightbox();
+      S.sel.delete(it.id); updateSel();
       if (it.albums?.length) loadAlbums();
     }
   } catch (e) { toast(e.message, true); }
@@ -588,6 +600,9 @@ async function act(a, it, cardEl, btn) {
 function toTop() { window.scrollTo(0, 0); $("main").scrollTo(0, 0); }
 
 function remix(it) {
+  if (it.kind === "imported" && !it.prompt) {
+    return toast("This image was imported without its settings, so there's nothing to remix. Try ✎ Image to prompt.", true);
+  }
   if ([...$("#model").options].some(o => o.value === it.model) && $("#model").value !== it.model) {
     $("#model").value = it.model; syncFamilySelect(); applyFamily();     // before the settings below, so they win
   }
@@ -599,7 +614,9 @@ function remix(it) {
   S.active.clear(); renderPresets();
   if ([...$("#model").options].some(o => o.value === it.model)) $("#model").value = it.model;
   $("#loras").innerHTML = ""; (it.loras || []).forEach(l => addLora(l.name, l.strength));
-  $("#steps").value = it.steps; $("#cfg").value = it.cfg; $("#seed").value = it.seed;
+  if (it.steps != null) $("#steps").value = it.steps;
+  if (it.cfg != null) $("#cfg").value = it.cfg;
+  if (it.seed != null) $("#seed").value = it.seed;
   if (it.sampler) $("#sampler").value = it.sampler;
   if (it.scheduler) $("#scheduler").value = it.scheduler;
   const x = it.extra || {};
@@ -718,14 +735,18 @@ function renderLightbox(it) {
   const f = (k, v) => v === undefined || v === null || v === "" ? "" : `<div><b>${k}</b><p>${esc(v)}</p></div>`;
   const x = it.extra || {};
   const cn = x.controlnet ? `${x.controlnet.model} @ ${x.controlnet.strength}${x.controlnet.preprocess === false ? " (skeleton)" : ""}` : "";
-  const src = x.source === "upload" ? "Uploaded image" : it.parent_id ? `Gallery #${it.parent_id}` : "";
+  const src = x.source === "upload" ? "Uploaded image" : x.source === "import" ? "Imported from your PC"
+    : it.parent_id ? `Gallery #${it.parent_id}` : "";
   $("#lbInfo").innerHTML = f("Type", KIND[it.kind] || it.kind) + f(x.regions ? "Shared scene" : "Prompt", it.prompt) +
     f("Regions", regionsSummary(x.regions)) + f("Negative", it.negative) + f("Model", it.model) +
     f("Engine", x.family && x.family !== "sdxl" ? famLabel(x.family) + (x.loader === "unet" ? `\n${x.text_encoder || ""} · ${x.vae || ""}` : "") : "") +
     f("LoRAs", (it.loras || []).map(l => `${l.name} @ ${l.strength ?? 0.8}`).join("\n")) +
-    f("Size", `${it.width} × ${it.height}`) + f("Seed", it.seed) +
-    f("Steps / CFG", `${it.steps} / ${it.cfg}`) + f("Sampler", `${it.sampler} · ${it.scheduler}`) +
-    f("Source", src) + f("Denoise", x.denoise) +
+    f("Size", it.width ? `${it.width} × ${it.height}` : "") + f("Seed", it.seed) +
+    f("Steps / CFG", it.steps != null ? `${it.steps} / ${it.cfg ?? ""}` : "") +
+    f("Sampler", it.sampler ? `${it.sampler}${it.scheduler ? " · " + it.scheduler : ""}` : "") +
+    f("Source", src) + f("Original file", x.original_name) +
+    f("Settings", it.kind === "imported" ? (x.metadata ? "Read from the file" : "None in the file") : "") +
+    f("Denoise", x.denoise) +
     f("Mask", x.grow !== undefined ? `grow ${x.grow}px · ${x.inpaint_mode || "blend"}` : "") +
     f("Pose", cn) + f("Face fix", x.face ? `denoise ${x.face_denoise ?? ""}` : "") +
     f("Hand fix", x.hands ? `denoise ${x.hand_denoise ?? ""}` : "") +
@@ -751,6 +772,7 @@ async function loadAlbums() {
   else if (cur) { sel.value = ""; loadGallery(true); }
   if (!$("#albumModal").classList.contains("hidden")) renderAlbumModal();
   if (S.current) renderLbAlbums(S.current);
+  updateAlbumBar();
 }
 
 async function toggleAlbum(it, albumId, on) {
@@ -798,6 +820,7 @@ function renderAlbumModal() {
       ${a.cover ? `<img src="${imgSrc({ file: a.cover })}" alt="">` : '<div class="noCover"></div>'}
       <input value="${esc(a.name)}" maxlength="60" title="Rename: edit and press Enter">
       <span class="cnt">${a.count} image${a.count === 1 ? "" : "s"}</span>
+      ${a.cover_id ? '<button data-rc title="Go back to using the first image as the cover">↺</button>' : ""}
       <button data-v title="Show in gallery">👁</button><button data-d class="danger" title="Delete album (images stay)">🗑</button></div>`).join("")
     : `<div class="hint">No albums yet. Create one below, then use 📁 on any image.</div>`;
   $$("#albumList .albRow").forEach(row => {
@@ -810,13 +833,271 @@ function renderAlbumModal() {
     };
     inp.onkeydown = e => { if (e.key === "Enter") inp.blur(); };
     inp.onblur = rename;
-    row.querySelector("[data-v]").onclick = () => { $("#fAlbum").value = id; $("#albumModal").classList.add("hidden"); loadGallery(true); };
+    row.querySelector("[data-v]").onclick = () => { $("#fAlbum").value = id; $("#albumModal").classList.add("hidden"); setSelecting(false); loadGallery(true); };
+    const rc = row.querySelector("[data-rc]");
+    if (rc) rc.onclick = async () => {
+      try { await post(`/api/albums/${id}`, { clear_cover: true }, "PATCH"); toast("Cover reset"); await loadAlbums(); }
+      catch (e) { toast(errText(e), true); }
+    };
     row.querySelector("[data-d]").onclick = async () => {
       if (!confirm(`Delete album "${a.name}"? The images stay in your gallery.`)) return;
       try { await api(`/api/albums/${id}`, { method: "DELETE" }); toast("Album deleted"); await loadAlbums(); }
       catch (e) { toast(e.message, true); }
     };
   });
+}
+
+
+// ---------- album order, selection, import (v4) ----------
+const selIds = () => { const ids = galleryIds(); return [...ids.filter(i => S.sel.has(i)), ...[...S.sel].filter(i => !ids.includes(i))]; };
+const cardOf = id => document.querySelector(`#gallery .card[data-id="${id}"]`);
+
+function updateAlbumBar() {
+  const id = +($("#fAlbum").value || 0), a = S.albums.find(x => x.id === id) || null;
+  S.album = a;
+  S.dragOK = !!a && (a.sort || "custom") === "custom";
+  $("#albumBar").classList.toggle("hidden", !a);
+  $("#gallery").classList.toggle("albumMode", !!a);
+  $("#gallery").classList.toggle("dragMode", S.dragOK);
+  $("#selBar").classList.toggle("album", !!a);
+  $$("#gallery .card[data-id]").forEach(c => c.draggable = S.dragOK);
+  if (!a) return;
+  $("#abTitle").textContent = `📁 ${a.name} · ${a.count} image${a.count === 1 ? "" : "s"}`;
+  $("#abSort").value = a.sort || "custom";
+  $("#abHint").textContent = S.dragOK ? "Drag images to rearrange · Ctrl+click or Shift+click to pick several"
+                                      : "Choose Custom to arrange images by hand";
+}
+
+// selection
+function setSelecting(on) {
+  S.selecting = on;
+  if (!on) { S.sel.clear(); S.lastSel = null; }
+  $("#gallery").classList.toggle("selecting", on);
+  $("#selBar").classList.toggle("hidden", !on);
+  $("#selectBtn").classList.toggle("on", on);
+  paintSel();
+}
+function toggleSel(id, range) {
+  const ids = galleryIds();
+  if (range && S.lastSel != null && ids.includes(S.lastSel) && ids.includes(id)) {
+    const [a, b] = [ids.indexOf(S.lastSel), ids.indexOf(id)].sort((x, y) => x - y);
+    ids.slice(a, b + 1).forEach(i => S.sel.add(i));
+  } else if (S.sel.has(id)) S.sel.delete(id);
+  else S.sel.add(id);
+  S.lastSel = id;
+  paintSel();
+}
+function paintSel() {
+  $$("#gallery .card[data-id]").forEach(c => c.classList.toggle("selected", S.sel.has(+c.dataset.id)));
+  updateSel();
+}
+function updateSel() {
+  const n = S.sel.size;
+  $("#selCount").textContent = `${n} selected`;
+  $$("#selBar [data-s]").forEach(b => {
+    if (["all", "none", "done"].includes(b.dataset.s)) return;
+    b.disabled = !n || (b.dataset.s === "cover" && n !== 1);
+  });
+}
+function forgetAlbum(ids, albumId, add) {      // keep the cached items' album lists right
+  ids.forEach(id => { const it = S.items[id]; if (!it) return;
+    it.albums = add ? [...new Set([...(it.albums || []), albumId])] : (it.albums || []).filter(x => x !== albumId); });
+}
+
+// drag to rearrange (album view, Custom order)
+function bindCardDrag(c) {
+  c.draggable = S.dragOK;
+  c.ondragstart = e => {
+    if (!S.dragOK) { e.preventDefault(); return; }
+    const id = +c.dataset.id;
+    S.dragIds = S.sel.has(id) ? selIds() : [id];
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", String(id));
+    S.dragIds.forEach(i => cardOf(i)?.classList.add("dragging"));
+    hideAlbumMenu();
+  };
+  c.ondragend = () => {
+    $$("#gallery .dragging, #gallery .dropA, #gallery .dropB").forEach(x => x.classList.remove("dragging", "dropA", "dropB"));
+    S.dragIds = null;
+  };
+  c.ondragover = e => {
+    if (!S.dragIds) return;                     // a file from the PC: let the gallery take it
+    e.preventDefault(); e.dataTransfer.dropEffect = "move";
+    const r = c.getBoundingClientRect(), after = e.clientX > r.left + r.width / 2;
+    c.classList.toggle("dropA", after); c.classList.toggle("dropB", !after);
+  };
+  c.ondragleave = () => c.classList.remove("dropA", "dropB");
+  c.ondrop = async e => {
+    if (!S.dragIds) return;
+    e.preventDefault(); e.stopPropagation();
+    const after = c.classList.contains("dropA"), target = +c.dataset.id;
+    c.classList.remove("dropA", "dropB");
+    const ids = S.dragIds.filter(i => i !== target);
+    if (ids.length) await moveInAlbum(ids, after ? "after" : "before", target);
+  };
+}
+async function ensureCustom() {
+  if (!S.album || (S.album.sort || "custom") === "custom") return;
+  await post(`/api/albums/${S.album.id}`, { sort: "custom" }, "PATCH");
+  S.album.sort = "custom";
+  toast("Switched this album to Custom order");
+  await loadAlbums();
+}
+async function moveInAlbum(ids, where, target = null) {
+  if (!S.album) return;
+  try {
+    await ensureCustom();
+    const r = await post(`/api/albums/${S.album.id}/move`, { image_ids: ids, where, target_id: target });
+    if (where === "top" || where === "bottom") return loadGallery(true);   // the far end may not be loaded yet
+    const pos = new Map(r.order.map((id, i) => [id, i])), g = $("#gallery");
+    $$("#gallery .card[data-id]").sort((a, b) => (pos.get(+a.dataset.id) ?? 1e9) - (pos.get(+b.dataset.id) ?? 1e9))
+      .forEach(c => g.appendChild(c));
+    if (S.current) updateNav();
+  } catch (e) { toast(errText(e), true); }
+}
+
+// album picker (copy / move the selection)
+function albumPicker(anchor, title, exclude, onPick) {
+  const m = $("#albumMenu"), list = S.albums.filter(a => a.id !== exclude);
+  S.menuItem = null;
+  m.innerHTML = `<div class="pmTitle">${esc(title)}</div>` +
+    (list.length ? list.map(a => `<button class="pick" data-pk="${a.id}">📁 ${esc(a.name)}<span>${a.count}</span></button>`).join("")
+                 : `<div class="hint">No other albums yet.</div>`) +
+    `<div class="row"><input id="pmNew" placeholder="New album…" maxlength="60"><button id="pmAdd" class="mini">+</button></div>`;
+  const pick = async a => { hideAlbumMenu(); await onPick(a); };
+  m.querySelectorAll("[data-pk]").forEach(b => b.onclick = () => pick(S.albums.find(a => a.id === +b.dataset.pk)));
+  const add = async () => { const a = await createAlbum($("#pmNew").value); if (a) await pick(a); };
+  $("#pmAdd").onclick = add;
+  $("#pmNew").onkeydown = e => { if (e.key === "Enter") add(); };
+  m.classList.remove("hidden");
+  const r = anchor.getBoundingClientRect();
+  m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + "px";
+  m.style.top = Math.max(8, Math.min(r.bottom + 6, innerHeight - m.offsetHeight - 8)) + "px";
+}
+
+async function selAction(s, btn) {
+  const ids = selIds(), alb = S.album;
+  try {
+    if (s === "all") { galleryIds().forEach(i => S.sel.add(i)); return paintSel(); }
+    if (s === "none") { S.sel.clear(); return paintSel(); }
+    if (s === "done") return setSelecting(false);
+    if (!ids.length) return;
+    if (s === "copy") return albumPicker(btn, "Add to album", alb?.id, async a => {
+      const r = await post(`/api/albums/${a.id}/images`, { image_ids: ids });
+      forgetAlbum(ids, a.id, true);
+      toast(r.added ? `Added ${r.added} to ${a.name}` + (r.added < ids.length ? ` (${ids.length - r.added} already there)` : "")
+                    : `All already in ${a.name}`);
+      await loadAlbums();
+    });
+    if (!alb) return;
+    if (s === "move") return albumPicker(btn, `Move out of ${alb.name} to…`, alb.id, async a => {
+      await post(`/api/albums/${alb.id}/transfer`, { image_ids: ids, to_album: a.id, move: true });
+      forgetAlbum(ids, a.id, true); forgetAlbum(ids, alb.id, false);
+      ids.forEach(i => { cardOf(i)?.remove(); S.sel.delete(i); });
+      toast(`Moved ${ids.length} to ${a.name}`); paintSel(); await loadAlbums();
+    });
+    if (s === "top" || s === "bottom") return moveInAlbum(ids, s);
+    if (s === "cover") {
+      await post(`/api/albums/${alb.id}`, { cover_id: ids[0] }, "PATCH");
+      toast(`Cover set for ${alb.name}`); return loadAlbums();
+    }
+    if (s === "remove") {
+      if (!confirm(`Take ${ids.length} image${ids.length === 1 ? "" : "s"} out of "${alb.name}"? They stay in your gallery.`)) return;
+      await post(`/api/albums/${alb.id}/remove`, { image_ids: ids });
+      forgetAlbum(ids, alb.id, false);
+      ids.forEach(i => { cardOf(i)?.remove(); S.sel.delete(i); });
+      toast(`Removed ${ids.length} from ${alb.name}`); paintSel(); return loadAlbums();
+    }
+  } catch (e) { toast(errText(e), true); }
+}
+
+// import from the PC
+const IMG_RE = /\.(png|jpe?g|webp|gif)$/i;
+function openImport() {
+  $("#impAlbum").innerHTML = '<option value="">(no album)</option>' +
+    S.albums.map(a => `<option value="${a.id}">📁 ${esc(a.name)}</option>`).join("");
+  $("#impAlbum").value = $("#fAlbum").value || "";
+  $("#impModal").classList.remove("hidden");
+}
+async function walkEntry(entry, out) {
+  if (entry.isFile) { try { out.push(await new Promise((res, rej) => entry.file(res, rej))); } catch {} return; }
+  if (!entry.isDirectory) return;
+  const r = entry.createReader();
+  for (;;) {
+    const batch = await new Promise((res, rej) => r.readEntries(res, rej)).catch(() => []);
+    if (!batch.length) break;
+    for (const e of batch) await walkEntry(e, out);
+  }
+}
+async function filesFromDrop(dt) {
+  const entries = [...(dt.items || [])].map(i => i.webkitGetAsEntry?.()).filter(Boolean);   // before any await
+  if (!entries.length) return [...(dt.files || [])];
+  const out = [];
+  for (const e of entries) await walkEntry(e, out);
+  return out;
+}
+async function importFiles(list) {
+  if (S.importing) return toast("An import is already running", true);
+  const files = [...list].filter(f => IMG_RE.test(f.name) || /^image\/(png|jpeg|webp|gif)$/.test(f.type))
+    .sort((a, b) => a.lastModified - b.lastModified);             // oldest first, so the newest ends up on top
+  if (!files.length) return toast("No PNG, JPG, WebP or GIF files found", true);
+  const albumId = +$("#impAlbum").value || null, mb = S.defaults.max_upload_mb || 30;
+  const job = S.importing = { stop: false };
+  let ok = 0, dup = 0; const bad = [];
+  $("#impProg").classList.remove("hidden"); $("#impErrs").textContent = ""; $("#impStop").classList.remove("hidden");
+  for (let i = 0; i < files.length && !job.stop; i++) {
+    const f = files[i], name = f.webkitRelativePath || f.name;
+    $("#impText").textContent = `Importing ${i + 1} of ${files.length}: ${name}`;
+    $("#impBarFill").style.width = `${(i / files.length) * 100}%`;
+    if (f.size > mb * 1048576) { bad.push(`${name}: bigger than ${mb} MB`); continue; }
+    try {
+      const r = await post("/api/import", { image_b64: await fileToDataURL(f), name, modified: f.lastModified / 1000, album_id: albumId });
+      r.duplicate ? dup++ : ok++;
+    } catch (e) { bad.push(`${name}: ${errText(e)}`); }
+  }
+  S.importing = null;
+  $("#impBarFill").style.width = "100%"; $("#impStop").classList.add("hidden");
+  const msg = `${job.stop ? "Stopped. " : ""}Imported ${ok}` + (dup ? `, skipped ${dup} already in the gallery` : "") +
+              (bad.length ? `, ${bad.length} failed` : "");
+  $("#impText").textContent = msg;
+  $("#impErrs").innerHTML = bad.slice(0, 12).map(esc).join("<br>") + (bad.length > 12 ? `<br>…and ${bad.length - 12} more` : "");
+  toast(msg, !!bad.length && !ok);
+  await loadAlbums();
+  loadGallery(true);
+}
+
+function bindOrganize() {
+  $("#selectBtn").onclick = () => setSelecting(!S.selecting);
+  $$("#selBar [data-s]").forEach(b => b.onclick = () => selAction(b.dataset.s, b));
+  $("#abSort").onchange = async () => {
+    if (!S.album) return;
+    try { await post(`/api/albums/${S.album.id}`, { sort: $("#abSort").value }, "PATCH"); await loadAlbums(); loadGallery(true); }
+    catch (e) { toast(errText(e), true); }
+  };
+  // import
+  $("#importBtn").onclick = openImport;
+  $("#impClose").onclick = () => $("#impModal").classList.add("hidden");
+  $("#impModal").onclick = e => { if (e.target.id === "impModal") $("#impModal").classList.add("hidden"); };
+  $("#impPickFiles").onclick = () => $("#impFiles").click();
+  $("#impPickDir").onclick = () => $("#impDir").click();
+  $("#impFiles").onchange = $("#impDir").onchange = e => { const f = [...e.target.files]; e.target.value = ""; importFiles(f); };
+  $("#impStop").onclick = () => { if (S.importing) S.importing.stop = true; };
+  const hasFiles = e => [...(e.dataTransfer?.types || [])].includes("Files");
+  const dz = $("#impDrop");
+  dz.onclick = () => $("#impFiles").click();
+  dz.ondragover = e => { if (!hasFiles(e)) return; e.preventDefault(); dz.classList.add("drop"); };
+  dz.ondragleave = () => dz.classList.remove("drop");
+  dz.ondrop = e => { e.preventDefault(); dz.classList.remove("drop"); filesFromDrop(e.dataTransfer).then(importFiles); };
+  // drop pictures straight onto the gallery
+  const gal = $("#gallery");
+  gal.ondragover = e => { if (!hasFiles(e) || S.dragIds) return; e.preventDefault(); gal.classList.add("fileDrop"); };
+  gal.ondragleave = e => { if (!gal.contains(e.relatedTarget)) gal.classList.remove("fileDrop"); };
+  gal.ondrop = e => {
+    if (!hasFiles(e) || S.dragIds) return;
+    e.preventDefault(); gal.classList.remove("fileDrop");
+    const p = filesFromDrop(e.dataTransfer);
+    openImport(); p.then(importFiles);
+  };
 }
 
 // ---------- prompt templates ----------
@@ -1371,7 +1652,9 @@ function bindExtras() {
   $("#tfDelete").onclick = deleteTemplate;
   $("#tfCancel").onclick = () => S.tpl ? showTpl(S.tpl.id) : showTplPane("empty");
   // albums
-  $("#fAlbum").onchange = $("#fKind").onchange = () => loadGallery(true);
+  $("#fAlbum").onchange = () => { setSelecting(false); loadGallery(true); };
+  $("#fKind").onchange = () => loadGallery(true);
+  bindOrganize();
   $("#manageAlbums").onclick = () => { renderAlbumModal(); $("#albumModal").classList.remove("hidden"); $("#albumNew").focus(); };
   $("#albumClose").onclick = () => $("#albumModal").classList.add("hidden");
   $("#albumModal").onclick = e => { if (e.target.id === "albumModal") $("#albumModal").classList.add("hidden"); };
@@ -1423,8 +1706,10 @@ function bind() {
     if (vOpen) return closeViewer();
     if (!$("#albumMenu").classList.contains("hidden")) return hideAlbumMenu();
     if (!$("#maskModal").classList.contains("hidden")) return closeMask();
+    const modals = ["#presetModal", "#i2pModal", "#tplModal", "#albumModal", "#trModal", "#impModal"];
+    if (S.selecting && !lbOpen && modals.every(s => $(s).classList.contains("hidden"))) return setSelecting(false);
     closeLightbox();
-    ["#presetModal", "#i2pModal", "#tplModal", "#albumModal", "#trModal"].forEach(s => $(s).classList.add("hidden"));
+    modals.forEach(s => $(s).classList.add("hidden"));
   };
   $("#editPresets").onclick = () => { $("#presetJson").value = JSON.stringify(S.presets, null, 2); $("#presetModal").classList.remove("hidden"); };
   $("#presetCancel").onclick = () => $("#presetModal").classList.add("hidden");
