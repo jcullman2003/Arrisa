@@ -51,6 +51,10 @@ ControlNet pose · 2× upscale · gallery with search, filters, favorites, remix
   Routes are `/api/albums/{id}/move`, `/order`, `/remove`, `/transfer` and `PATCH /api/albums/{id}`.
   Custom order applies **only inside albums**. The main gallery is always newest first, and that's deliberate.
 - Frontend: ☑ Select (or Ctrl/Shift+click), drag to reorder in album view, sort dropdown, import window, and drag-and-drop onto the gallery.
+- **Model descriptions:** hover text for the model dropdown, plus a line under it showing the selected model's description. They live in `MODEL_NOTES` in `frontend/app.js`.
+  Each one is matched by a regex against the model file name, and the **first match wins**, so specific patterns (e.g. noob + vpred) must come before general ones (noob).
+  When Jeremy says "update X's description", edit the text there. Unmatched models fall back to a generic note based on their engine family.
+  The Album filter now has an "Album:" label, and the 📁 Albums window opens an album from its Open button, cover or image count.
 
 ## Status / what's NOT verified yet
 - Everything has been tested against a **simulated** engine: graph builders, database, routes and UI. The Dec 9 features were also click-tested in a browser with a fake backend.
