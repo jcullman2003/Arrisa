@@ -1,0 +1,64 @@
+# CLAUDE.md: Arrisa project handoff
+
+Read this first. It is the short version of what Arrisa is, how it fits together, and the rules for working on it.
+
+## What it is
+Arrisa is a private, offline, PixAI-style anime image generator for one person's home PC (Windows 11, RTX 5080 16 GB).
+Arrisa is the interface and **ComfyUI** is the engine. It has no accounts, no cloud and no telemetry, and it binds to 127.0.0.1 only.
+The owner is Jeremy. He likes to write prompts in natural-language sentences, so the translator and regions features exist to adapt that for tag-based models.
+
+## How the pieces connect
+```
+browser (frontend/)  →  FastAPI backend (backend/server.py, port 7861)  →  ComfyUI (127.0.0.1:8188)
+                                    ↓                                   ↘  Ollama (127.0.0.1:11434, optional prompt translator)
+                         SQLite gallery (data/gallery.db) + images (data/images/)
+```
+- `backend/server.py`: API routes, a single-GPU job queue (one worker thread), image import, and the album endpoints.
+- `backend/db.py`: SQLite schema and **migrations** (images, albums, image_albums). Schema version is in `SCHEMA_VERSION`.
+- `backend/comfy_client.py`: builds ComfyUI API graphs from `workflows/*.json` and runs them.
+- `backend/config.py`: all paths, ports and defaults. Edit paths here, not elsewhere.
+- `backend/families.py` + `model_families.json`: model engine families (`sdxl`, `sdxl_vpred`, `lumina2`).
+- `backend/translator.py`: plain English to Illustrious tags or regions through local Ollama.
+- `frontend/`: `index.html`, `style.css` and `app.js`. Plain JS with no build step and no external dependencies.
+- `workflows/`: ComfyUI API-format graphs. See `workflows/README.md` for node IDs the code relies on.
+- `presets.json`, `templates.json`: user-editable content.
+
+## Running it
+- Start: `start_arrisa.bat` (creates `.venv`, installs `backend/requirements.txt`, opens http://127.0.0.1:7861)
+- Stop: `stop_arrisa.bat`. Check the install: `install_check.bat`
+- ComfyUI portable lives at `D:\AI\ComfyUI_windows_portable\`. The repo is cloned at `D:\AI\arrisa`.
+- Setup and troubleshooting: `HOME_SETUP.html` / `HOME_SETUP.md`, then `SETUP_GUIDE.md`.
+
+## Rules (important)
+1. **Never delete, reset, recreate or "clean up" `data/`.** It holds the real gallery (`gallery.db`) and images. If a fix seems to need a fresh database, stop and ask.
+2. **Database changes are migrations only.** Add columns the existing way (`MIGRATIONS` / `TABLE_MIGRATIONS` in `db.py`, applied in `init()`), bump `SCHEMA_VERSION`, and keep old rows working. Never drop or rebuild tables.
+3. **Start with `git pull`, and commit small** after each change that works. Never force-push.
+4. **Don't commit models or data.** `.gitignore` already blocks `data/`, `.venv/`, `*.safetensors`, `*.ckpt`, `*.pt`, `*.pth`, `*.gguf`, `*.db` and `*.zip`.
+5. **Ask before installing anything** into the ComfyUI portable folder or its embedded Python (custom nodes, pip packages, CUDA/torch changes).
+6. **Only `.safetensors` model files.** Don't suggest `.ckpt` or `.pt` downloads from unknown sources.
+7. Keep everything **localhost-only** and the frontend **dependency-free** (no npm, no CDNs).
+8. Ignore the `arrisa/` subfolder if it exists. It's a stale copy from an old unzip, it's gitignored, and it isn't the live code.
+
+## Features (all built)
+Generate with ratios, sizes, batches up to 8, up to 4 LoRAs and model families · prompt translator · regional prompting ·
+image to prompt (WD14 + Florence-2) · presets and templates · img2img · inpaint with mask painter · face and hand detailers ·
+ControlNet pose · 2× upscale · gallery with search, filters, favorites, remix, lightbox and zoom viewer · themes.
+
+**Added Dec 9 2026 (schema v3):**
+- **Import** (`POST /api/import`, one file per call). Takes PNG, JPG, WebP and GIF, saved as kind `imported` with an `imp_` file prefix.
+  It checks for duplicates by sha256 (`images.hash`) and reads prompt and settings from A1111 `parameters` or ComfyUI `prompt` PNG text chunks.
+- **Album organizing:** `image_albums.position` holds the custom order. `albums.sort` is custom, newest, oldest or favorites. `albums.cover_id` is the chosen cover.
+  Routes are `/api/albums/{id}/move`, `/order`, `/remove`, `/transfer` and `PATCH /api/albums/{id}`.
+  Custom order applies **only inside albums**. The main gallery is always newest first, and that's deliberate.
+- Frontend: ☑ Select (or Ctrl/Shift+click), drag to reorder in album view, sort dropdown, import window, and drag-and-drop onto the gallery.
+
+## Status / what's NOT verified yet
+- Everything has been tested against a **simulated** engine: graph builders, database, routes and UI. The Dec 9 features were also click-tested in a browser with a fake backend.
+- **The first real run on the RTX 5080 hasn't happened yet.** Expect small fixes, because third-party ComfyUI node class names and model file names are unconfirmed.
+  When something fails, check the ComfyUI console for the missing node or model first, then match the names in `workflows/*.json` or `config.py`.
+
+## Working style
+- Explain changes in plain language. Jeremy is learning Git and Python as he goes.
+- Make the smallest change that fixes the problem, and say which files changed.
+- After a change, tell him the exact commit commands to run:
+  `git add .` → `git commit -m "..."` → `git push`
