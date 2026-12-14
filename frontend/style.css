@@ -47,7 +47,8 @@ main{flex:1;overflow-y:auto;padding:18px 22px}
 #filters{display:flex;gap:10px;margin:16px 0;align-items:center}
 #filters input#search{flex:1}#filters select{width:200px}
 
-#gallery{columns:260px;column-gap:12px}
+#gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;align-items:start}
+#gallery .card{margin-bottom:0}
 .card{break-inside:avoid;margin-bottom:12px;position:relative;border-radius:12px;overflow:hidden;background:var(--panel);cursor:zoom-in;border:1px solid var(--line)}
 .card img{width:100%;display:block}
 .card .ov{position:absolute;inset:auto 0 0 0;padding:8px;display:flex;gap:4px;justify-content:flex-end;background:linear-gradient(transparent,#000c);opacity:0;transition:.2s}
