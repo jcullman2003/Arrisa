@@ -679,8 +679,9 @@ def job_status(job_id: str):
 
 @app.get("/api/gallery")
 def gallery(q: str = "", model: str = "", lora: str = "", favorites: bool = False,
-            limit: int = 60, offset: int = 0, album: int = 0, kind: str = "", sort: str = ""):
-    return db.search(q, model, lora, favorites, min(limit, 200), offset, album, kind, sort)
+            limit: int = 60, offset: int = 0, album: int = 0, kind: str = "", sort: str = "",
+            unsorted: bool = False):
+    return db.search(q, model, lora, favorites, min(limit, 200), offset, album, kind, sort, unsorted)
 
 
 @app.post("/api/import")

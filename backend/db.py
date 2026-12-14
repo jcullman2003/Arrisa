@@ -134,7 +134,7 @@ ALBUM_ORDER = {"custom": "ia.position ASC, ia.added DESC",
                "favorites": "images.favorite DESC, ia.position ASC"}
 
 
-def search(q="", model="", lora="", favorites=False, limit=60, offset=0, album=0, kind="", sort=""):
+def search(q="", model="", lora="", favorites=False, limit=60, offset=0, album=0, kind="", sort="", unsorted=False):
     """Gallery query. Inside an album the order is the album's sort (or `sort` if given);
     the main gallery is always newest first."""
     if album:
@@ -146,6 +146,8 @@ def search(q="", model="", lora="", favorites=False, limit=60, offset=0, album=0
         args = [album]
     else:
         sql, args = "SELECT * FROM images WHERE 1=1", []
+        if unsorted:   # only images that are not in any album
+            sql += " AND NOT EXISTS (SELECT 1 FROM image_albums x WHERE x.image_id = images.id)"
     for word in q.split():
         sql += " AND (prompt LIKE ? OR negative LIKE ?)"
         args += [f"%{word}%", f"%{word}%"]

@@ -547,14 +547,16 @@ function card(it) {
   S.items[it.id] = it;
   const c = document.createElement("div");
   c.className = "card" + (S.sel.has(it.id) ? " selected" : ""); c.dataset.id = it.id;
+  const nAl = (it.albums || []).length;      // how many albums this image is in
   c.innerHTML = `<img loading="lazy" src="${imgSrc(it)}" alt="" draggable="false"><span class="chk">✓</span>
+    ${nAl ? `<span class="inAlbum" title="In ${nAl} album${nAl === 1 ? "" : "s"}">📁${nAl > 1 ? nAl : ""}</span>` : ""}
     ${BADGE[it.kind] ? `<span class="badge k-${it.kind}">${BADGE[it.kind]}</span>` : ""}
     ${it.favorite ? '<span class="fav">★</span>' : ""}
     <div class="ov"><button data-a="fav" title="Favorite">${it.favorite ? "★" : "☆"}</button>
     <button data-a="remix" title="Remix">↻</button><button data-a="img2img" title="Image → Image">⇄</button>
     <button data-a="inpaint" title="Inpaint">🖌</button><button data-a="face" title="Fix face">☺</button><button data-a="hands" title="Fix hands">✋</button>
     <button data-a="upscale" title="Upscale">⤢</button><button data-a="i2p" title="Image to prompt">✎</button>
-    <button data-a="album" title="Add to album">📁</button>
+    <button data-a="album" class="${nAl ? "lit" : ""}" title="${nAl ? `In ${nAl} album${nAl === 1 ? "" : "s"} (click to change)` : "Add to album"}">📁${nAl > 1 ? nAl : ""}</button>
     <button data-a="download" title="Download">⬇</button><button data-a="delete" title="Delete">🗑</button></div>`;
   c.onclick = e => {
     if (S.selecting || e.ctrlKey || e.metaKey || e.shiftKey) {      // pick several
@@ -576,8 +578,9 @@ async function loadGallery(reset) {
   if (reset) { S.offset = 0; $("#gallery").innerHTML = ""; }
   updateAlbumBar();
   const q = new URLSearchParams({ q: $("#search").value, model: $("#fModel").value,
-    favorites: $("#fFav").checked, album: $("#fAlbum").value || 0, kind: $("#fKind").value,
+    favorites: $("#fFav").checked, album: ($("#fAlbum").value === "none" ? 0 : $("#fAlbum").value || 0), kind: $("#fKind").value,
     limit: 60, offset: S.offset });
+  if ($("#fAlbum").value === "none") q.set("unsorted", "true");
   try {
     const items = await api(`/api/gallery?${q}`);
     if (req !== galleryReq) return;
@@ -792,9 +795,9 @@ function renderLbAlbums(it) {
 async function loadAlbums() {
   S.albums = await api("/api/albums").catch(() => []);
   const sel = $("#fAlbum"), cur = sel.value;
-  sel.innerHTML = '<option value="">All images</option>' +
+  sel.innerHTML = '<option value="">All images</option><option value="none">Not in any album</option>' +
     S.albums.map(a => `<option value="${a.id}">📁 ${esc(a.name)} (${a.count})</option>`).join("");
-  if (S.albums.some(a => String(a.id) === cur)) sel.value = cur;
+  if (cur === "none" || S.albums.some(a => String(a.id) === cur)) sel.value = cur;
   else if (cur) { sel.value = ""; loadGallery(true); }
   if (!$("#albumModal").classList.contains("hidden")) renderAlbumModal();
   if (S.current) renderLbAlbums(S.current);
@@ -807,6 +810,7 @@ async function toggleAlbum(it, albumId, on) {
     else await api(`/api/albums/${albumId}/images/${it.id}`, { method: "DELETE" });
     it.albums = on ? [...new Set([...(it.albums || []), albumId])] : (it.albums || []).filter(x => x !== albumId);
     if (!on && String(albumId) === $("#fAlbum").value) document.querySelector(`.card[data-id="${it.id}"]`)?.remove();
+    else refreshCard(it);
     const a = S.albums.find(x => x.id === albumId);
     toast(on ? `Added to ${a?.name ?? "album"}` : `Removed from ${a?.name ?? "album"}`);
     await loadAlbums();
@@ -929,7 +933,16 @@ function updateSel() {
 }
 function forgetAlbum(ids, albumId, add) {      // keep the cached items' album lists right
   ids.forEach(id => { const it = S.items[id]; if (!it) return;
-    it.albums = add ? [...new Set([...(it.albums || []), albumId])] : (it.albums || []).filter(x => x !== albumId); });
+    it.albums = add ? [...new Set([...(it.albums || []), albumId])] : (it.albums || []).filter(x => x !== albumId);
+    refreshCard(it); });
+}
+
+// Redraw one card so its folder icon shows the right album status; in "Not in any album" view it leaves once filed
+function refreshCard(it) {
+  const el = document.querySelector(`.card[data-id="${it.id}"]`);
+  if (!el) return;
+  if ($("#fAlbum").value === "none" && (it.albums || []).length) el.remove();
+  else el.replaceWith(card(it));
 }
 
 // drag to rearrange (album view, Custom order)

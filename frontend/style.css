@@ -318,3 +318,7 @@ label.row.disabled{opacity:.5}
 .albRow [data-open]{cursor:pointer}.albRow .cnt[data-open]:hover{color:var(--text);text-decoration:underline}
 #scrollTopBtn{position:fixed;right:26px;bottom:26px;z-index:40;width:46px;height:46px;border-radius:50%;border:none;background:var(--grad);color:#fff;font-size:22px;line-height:1;cursor:pointer;box-shadow:0 6px 18px #000a;padding:0}
 #scrollTopBtn:hover{filter:brightness(1.12)}
+/* album status: lit folder = image is in at least one album */
+.card .inAlbum{position:absolute;left:8px;bottom:8px;font-size:12px;font-weight:700;padding:3px 8px;border-radius:999px;background:var(--grad);color:#fff;text-shadow:0 0 3px #0008;transition:.2s}
+.card:hover .inAlbum{opacity:0}
+.card .ov button.lit{background:var(--grad);border-color:transparent;color:#fff;font-weight:700}
