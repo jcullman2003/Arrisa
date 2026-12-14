@@ -35,7 +35,7 @@ details label{display:block;font-size:12px;color:var(--dim);margin-top:8px}
 details label input,details label select{margin-top:3px}
 
 main{flex:1;overflow-y:auto;padding:18px 22px}
-#promptBar{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;position:sticky;top:0;z-index:5;box-shadow:0 8px 24px #0008}
+#promptBar{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;box-shadow:0 8px 24px #0008}
 #prompt{min-height:70px;resize:vertical;font-size:15px}
 #negative{margin-top:8px;min-height:38px;resize:vertical;font-size:13px;color:var(--dim)}
 .promptActions{display:flex;justify-content:space-between;align-items:center;margin-top:10px;gap:10px}
@@ -316,3 +316,5 @@ label.row.disabled{opacity:.5}
 #modelNote{color:var(--text);opacity:.8;line-height:1.35}
 .fLbl{color:var(--dim);font-size:13px;margin-right:-4px;white-space:nowrap}
 .albRow [data-open]{cursor:pointer}.albRow .cnt[data-open]:hover{color:var(--text);text-decoration:underline}
+#scrollTopBtn{position:fixed;right:26px;bottom:26px;z-index:40;width:46px;height:46px;border-radius:50%;border:none;background:var(--grad);color:#fff;font-size:22px;line-height:1;cursor:pointer;box-shadow:0 6px 18px #000a;padding:0}
+#scrollTopBtn:hover{filter:brightness(1.12)}

@@ -1752,3 +1752,14 @@ function bind() {
 }
 
 init();
+
+// Back-to-top button: shows once you scroll down in the gallery area
+(function () {
+  const btn = document.getElementById("scrollTopBtn");
+  const m = document.querySelector("main");
+  if (!btn || !m) return;
+  const update = () => btn.classList.toggle("hidden", m.scrollTop < 400);
+  m.addEventListener("scroll", update, { passive: true });
+  btn.addEventListener("click", () => m.scrollTo({ top: 0, behavior: "smooth" }));
+  update();
+})();
