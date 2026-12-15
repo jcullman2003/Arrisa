@@ -1776,3 +1776,13 @@ init();
   btn.addEventListener("click", () => m.scrollTo({ top: 0, behavior: "smooth" }));
   update();
 })();
+
+// Thumbnail size slider (remembers your choice)
+(function () {
+  const sl = document.getElementById("thumbSize"), g = document.getElementById("gallery");
+  if (!sl || !g) return;
+  try { const v = localStorage.getItem("arrisaThumb"); if (v) sl.value = v; } catch (e) {}
+  const apply = () => { g.style.setProperty("--thumb", sl.value + "px"); };
+  sl.addEventListener("input", () => { apply(); try { localStorage.setItem("arrisaThumb", sl.value); } catch (e) {} });
+  apply();
+})();
