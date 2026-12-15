@@ -1030,6 +1030,16 @@ async function selAction(s, btn) {
                     : `All already in ${a.name}`);
       await loadAlbums();
     });
+    if (s === "delete") {
+      if (!confirm(`Permanently delete ${ids.length} image${ids.length === 1 ? "" : "s"}? This can't be undone.`)) return;
+      let gone = 0, failed = 0;
+      for (const id of ids) {
+        try { await api(`/api/gallery/${id}`, { method: "DELETE" }); gone++; cardOf(id)?.remove(); S.sel.delete(id); }
+        catch (e) { failed++; }
+      }
+      toast(`Deleted ${gone} image${gone === 1 ? "" : "s"}` + (failed ? ` (${failed} failed)` : ""), !!failed);
+      paintSel(); return loadAlbums();
+    }
     if (!alb) return;
     if (s === "move") return albumPicker(btn, `Move out of ${alb.name} to…`, alb.id, async a => {
       await post(`/api/albums/${alb.id}/transfer`, { image_ids: ids, to_album: a.id, move: true });
