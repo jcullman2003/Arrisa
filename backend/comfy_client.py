@@ -29,10 +29,17 @@ def list_options():
     """Models ComfyUI can see, for the UI dropdowns."""
     info = requests.get(f"{COMFY_URL}/object_info", timeout=15).json()
     def opts(node, field):
+        # Older ComfyUI: [["a", "b"], {...}].  Newer ComfyUI: ["COMBO", {"options": ["a", "b"]}].
         try:
-            return info[node]["input"]["required"][field][0]
+            spec = info[node]["input"]["required"][field]
+            first = spec[0]
         except (KeyError, IndexError, TypeError):
             return []
+        if isinstance(first, list):
+            return first
+        if first == "COMBO" and len(spec) > 1 and isinstance(spec[1], dict):
+            return list(spec[1].get("options") or [])
+        return []
     bbox = opts("UltralyticsDetectorProvider", "model_name")
     ckpts, unets = opts("CheckpointLoaderSimple", "ckpt_name"), opts("UNETLoader", "unet_name")
     ov = families.overrides()
