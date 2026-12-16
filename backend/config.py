@@ -83,7 +83,7 @@ FAMILIES = {
     # Neta Lumina / NetaYume Lumina (Lumina-Image 2.0 based): plain-sentence prompts, Gemma text encoder
     "lumina2": {"label": "Natural-language (Lumina 2)",
                 "supports": dict(_ALL, regions=False, pose=False, quality_prefix=False),
-                "defaults": {"steps": 30, "cfg": 4.5, "sampler": "res_multistep", "scheduler": "simple"},
+                "defaults": {"steps": 50, "cfg": 5.2, "sampler": "res_multistep", "scheduler": "simple"},
                 "negative": "low quality, worst quality, blurry, jpeg artifacts, watermark, signature, text, "
                             "bad anatomy, deformed hands, extra fingers, missing fingers, extra limbs, "
                             "distorted face, cropped"},
