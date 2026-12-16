@@ -149,8 +149,9 @@ def search(q="", model="", lora="", favorites=False, limit=60, offset=0, album=0
         if unsorted:   # only images that are not in any album
             sql += " AND NOT EXISTS (SELECT 1 FROM image_albums x WHERE x.image_id = images.id)"
     for word in q.split():
-        sql += " AND (prompt LIKE ? OR negative LIKE ?)"
-        args += [f"%{word}%", f"%{word}%"]
+        sql += (" AND (prompt LIKE ? OR negative LIKE ? OR "
+                "CASE WHEN json_valid(extra) THEN json_extract(extra, '$.notes') END LIKE ?)")
+        args += [f"%{word}%", f"%{word}%", f"%{word}%"]
     if model:
         sql += " AND model = ?"; args.append(model)
     if lora:
@@ -168,6 +169,30 @@ def search(q="", model="", lora="", favorites=False, limit=60, offset=0, album=0
 def set_favorite(image_id, fav):
     with conn() as c:
         c.execute("UPDATE images SET favorite=? WHERE id=?", (1 if fav else 0, image_id))
+
+
+def update_text(image_id, prompt=None, negative=None, notes=None):
+    """Edit an image's saved prompt, negative prompt and personal note. None = leave as it is.
+    Returns False if the image doesn't exist."""
+    with conn() as c:
+        r = c.execute("SELECT extra FROM images WHERE id=?", (image_id,)).fetchone()
+        if not r:
+            return False
+        if prompt is not None:
+            c.execute("UPDATE images SET prompt=? WHERE id=?", (prompt, image_id))
+        if negative is not None:
+            c.execute("UPDATE images SET negative=? WHERE id=?", (negative, image_id))
+        if notes is not None:
+            try:
+                x = json.loads(r["extra"] or "{}")
+            except ValueError:
+                x = {}
+            if notes.strip():
+                x["notes"] = notes
+            else:
+                x.pop("notes", None)
+            c.execute("UPDATE images SET extra=? WHERE id=?", (json.dumps(x), image_id))
+        return True
 
 
 def delete(image_id):

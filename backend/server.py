@@ -703,6 +703,20 @@ def gallery_item(image_id: int):
     return item
 
 
+class EditText(BaseModel):
+    prompt: Optional[str] = Field(None, max_length=20000)
+    negative: Optional[str] = Field(None, max_length=20000)
+    notes: Optional[str] = Field(None, max_length=5000)
+
+
+@app.post("/api/gallery/{image_id}/edit")
+def edit_text(image_id: int, req: EditText):
+    """Edit the saved prompt, negative prompt and note of an image (works on any image, e.g. imports)."""
+    if not db.update_text(image_id, req.prompt, req.negative, req.notes):
+        raise HTTPException(404, "Image not found")
+    return db.get(image_id)
+
+
 @app.post("/api/gallery/{image_id}/favorite")
 def favorite(image_id: int, fav: bool = True):
     db.set_favorite(image_id, fav)

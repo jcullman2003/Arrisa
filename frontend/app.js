@@ -597,6 +597,8 @@ async function act(a, it, cardEl, btn) {
       await api(`/api/gallery/${it.id}/favorite?fav=${it.favorite}`, { method: "POST" });
       cardEl?.replaceWith(card(it));
       if (S.current?.id === it.id) renderLightbox(it);
+    } else if (a === "edit") {
+      openEdit(it);
     } else if (a === "remix") {
       remix(it); closeLightbox();
     } else if (a === "img2img" || a === "inpaint") {
@@ -630,7 +632,7 @@ function toTop() { window.scrollTo(0, 0); $("main").scrollTo(0, 0); }
 
 function remix(it) {
   if (it.kind === "imported" && !it.prompt) {
-    return toast("This image was imported without its settings, so there's nothing to remix. Try ✎ Image to prompt.", true);
+    return toast("This image has no saved prompt yet. Use ✎ Edit prompt / notes to add one (or ✎ Image → Prompt to generate one), then Remix.", true);
   }
   if ([...$("#model").options].some(o => o.value === it.model) && $("#model").value !== it.model) {
     $("#model").value = it.model; syncFamilySelect(); applyFamily();     // before the settings below, so they win
@@ -757,8 +759,37 @@ function bindViewer() {
 }
 const typing = e => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
 
-function closeLightbox() { closeViewer(); $("#lightbox").classList.add("hidden"); S.current = null; hideAlbumMenu(); }
+function closeLightbox() { closeViewer(); $("#lightbox").classList.add("hidden"); S.current = null; S.editing = false; hideAlbumMenu(); }
+
+// ---------- edit prompt / negative / notes ----------
+function openEdit(it) {
+  S.editing = true;
+  $("#lbInfo").innerHTML = `<div class="lbEdit">
+    <b>Prompt</b><textarea id="edPrompt" placeholder="Paste or type the prompt for this image"></textarea>
+    <b>Negative prompt</b><textarea id="edNeg"></textarea>
+    <b>Notes</b><textarea id="edNotes" placeholder="Anything you want to remember: model, LoRA, where it came from..."></textarea>
+    <div class="edBtns"><button id="edSave" class="primary">Save</button><button id="edCancel">Cancel</button></div></div>`;
+  $("#edPrompt").value = it.prompt || "";
+  $("#edNeg").value = it.negative || "";
+  $("#edNotes").value = (it.extra || {}).notes || "";
+  $("#edCancel").onclick = () => renderLightbox(it);
+  $("#edSave").onclick = () => saveEdit(it);
+  $("#edPrompt").focus();
+}
+async function saveEdit(it) {
+  const btn = $("#edSave"); btn.disabled = true;
+  try {
+    const r = await post(`/api/gallery/${it.id}/edit`,
+      { prompt: $("#edPrompt").value, negative: $("#edNeg").value, notes: $("#edNotes").value });
+    it.prompt = r.prompt; it.negative = r.negative; it.extra = r.extra;
+    document.querySelector(`.card[data-id="${it.id}"]`)?.replaceWith(card(it));
+    renderLightbox(it);
+    toast("Saved ✦");
+  } catch (e) { btn.disabled = false; toast("Couldn't save: " + e.message, true); }
+}
+
 function renderLightbox(it) {
+  S.editing = false;
   setTimeout(updateNav);
   $("#lbImg").src = imgSrc(it);
   const f = (k, v) => v === undefined || v === null || v === "" ? "" : `<div><b>${k}</b><p>${esc(v)}</p></div>`;
@@ -766,7 +797,7 @@ function renderLightbox(it) {
   const cn = x.controlnet ? `${x.controlnet.model} @ ${x.controlnet.strength}${x.controlnet.preprocess === false ? " (skeleton)" : ""}` : "";
   const src = x.source === "upload" ? "Uploaded image" : x.source === "import" ? "Imported from your PC"
     : it.parent_id ? `Gallery #${it.parent_id}` : "";
-  $("#lbInfo").innerHTML = f("Type", KIND[it.kind] || it.kind) + f(x.regions ? "Shared scene" : "Prompt", it.prompt) +
+  $("#lbInfo").innerHTML = f("Type", KIND[it.kind] || it.kind) + f("Notes", x.notes) + f(x.regions ? "Shared scene" : "Prompt", it.prompt) +
     f("Regions", regionsSummary(x.regions)) + f("Negative", it.negative) + f("Model", it.model) +
     f("Engine", x.family && x.family !== "sdxl" ? famLabel(x.family) + (x.loader === "unet" ? `\n${x.text_encoder || ""} · ${x.vae || ""}` : "") : "") +
     f("LoRAs", (it.loras || []).map(l => `${l.name} @ ${l.strength ?? 0.8}`).join("\n")) +
@@ -1755,6 +1786,7 @@ function bind() {
     }
     if (e.key !== "Escape") return;
     if (vOpen) return closeViewer();
+    if (S.editing && lbOpen) return renderLightbox(S.current);
     if (!$("#albumMenu").classList.contains("hidden")) return hideAlbumMenu();
     if (!$("#maskModal").classList.contains("hidden")) return closeMask();
     const modals = ["#presetModal", "#i2pModal", "#tplModal", "#albumModal", "#trModal", "#impModal"];
