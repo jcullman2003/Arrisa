@@ -216,6 +216,10 @@ body,#sidebar,#promptBar,.card,input,select,textarea,button{transition:backgroun
 .vBar{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:6px;background:rgba(20,20,28,.8);border:1px solid rgba(255,255,255,.15);border-radius:12px;padding:6px 10px;color:#fff}
 .vBar button{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.18);color:#fff;min-width:34px}
 #vZoom,#vCount{font-size:12px;min-width:64px;text-align:center;color:#ccc}
+.vBar,.vHint{transition:opacity .2s}
+#viewer.bare .vBar,#viewer.bare .vHint{opacity:0;pointer-events:none}
+#vEye{position:absolute;top:14px;right:16px;width:34px;height:34px;min-width:0;padding:0;border-radius:50%;background:rgba(20,20,28,.6);border:1px solid rgba(255,255,255,.18);color:#fff;opacity:.35;transition:opacity .2s}
+#vEye:hover{opacity:.95}
 .vHint{position:absolute;top:14px;left:50%;transform:translateX(-50%);font-size:12px;color:#fff9;background:rgba(0,0,0,.4);padding:4px 12px;border-radius:999px;pointer-events:none}
 
 .poseGroup{margin-bottom:6px}

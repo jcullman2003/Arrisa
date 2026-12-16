@@ -726,10 +726,16 @@ function openViewer() {
   img.onload = vFit;
   img.src = imgSrc(S.current);
   $("#viewer").classList.remove("hidden");
+  try { $("#viewer").classList.toggle("bare", localStorage.getItem("arrisaViewerBare") === "1"); } catch (e) {}
   if (img.complete && img.naturalWidth) vFit();
   updateNav();
 }
 function closeViewer() { $("#viewer").classList.add("hidden"); }
+function setBars(hide) {                       // H key or the 👁 button: hide / show the zoom bar and hint
+  $("#viewer").classList.toggle("bare", hide);
+  try { localStorage.setItem("arrisaViewerBare", hide ? "1" : "0"); } catch (e) {}
+}
+function toggleBars() { setBars(!$("#viewer").classList.contains("bare")); }
 function bindViewer() {
   $("#lbImg").onclick = openViewer;
   $("#lbPrev").onclick = e => { e.stopPropagation(); step(-1); };
@@ -741,6 +747,7 @@ function bindViewer() {
   $("#vFit").onclick = vFit;
   $("#vReal").onclick = () => vZoomAt(1);
   $("#vBack").onclick = closeViewer;
+  $("#vEye").onclick = toggleBars;
   const st = $("#vStage");
   st.addEventListener("wheel", e => {
     e.preventDefault(); const r = st.getBoundingClientRect();
@@ -1781,6 +1788,7 @@ function bind() {
       if (vOpen && (e.key === "+" || e.key === "=")) return vZoomAt(V.z * 1.25);
       if (vOpen && (e.key === "-" || e.key === "_")) return vZoomAt(V.z / 1.25);
       if (vOpen && e.key === "0") return vFit();
+      if (vOpen && (e.key === "h" || e.key === "H")) return toggleBars();
       if (vOpen && e.key === "1") return vZoomAt(1);
       if (lbOpen && !vOpen && (e.key === "f" || e.key === "F")) return openViewer();
     }
