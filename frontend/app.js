@@ -562,6 +562,9 @@ async function runSingle(url, body, it, doneMsg) {   // one-image jobs: upscale,
 }
 
 // ---------- gallery ----------
+// 📝 on a card: imports count once they have a prompt or a note; images made here always have a prompt, so only a note counts
+const hasNotes = it => !!((it.extra || {}).notes || "").trim() || (it.kind === "imported" && !!(it.prompt || "").trim());
+
 function card(it) {
   S.items[it.id] = it;
   const c = document.createElement("div");
@@ -569,6 +572,7 @@ function card(it) {
   const nAl = (it.albums || []).length;      // how many albums this image is in
   c.innerHTML = `<img loading="lazy" src="${imgSrc(it)}" alt="" draggable="false"><span class="chk">✓</span>
     ${nAl ? `<span class="inAlbum" title="In ${nAl} album${nAl === 1 ? "" : "s"}">📁${nAl > 1 ? nAl : ""}</span>` : ""}
+    ${hasNotes(it) ? '<span class="hasNotes">📝</span>' : ""}
     ${BADGE[it.kind] ? `<span class="badge k-${it.kind}">${BADGE[it.kind]}</span>` : ""}
     ${it.favorite ? '<span class="fav">★</span>' : ""}
     <div class="ov"><button data-a="fav" title="Favorite">${it.favorite ? "★" : "☆"}</button>
