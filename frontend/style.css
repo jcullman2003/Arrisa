@@ -222,8 +222,16 @@ body,#sidebar,#promptBar,.card,input,select,textarea,button{transition:backgroun
 #vEye:hover{opacity:.95}
 .vHint{position:absolute;top:14px;left:50%;transform:translateX(-50%);font-size:12px;color:#fff9;background:rgba(0,0,0,.4);padding:4px 12px;border-radius:999px;pointer-events:none}
 
-.poseGroup{margin-bottom:6px}
-.poseGroup .pg{display:block;font-size:10px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em;margin:2px 0 3px}
+.pgrp{border-top:0;padding-top:0;margin-bottom:4px}
+.pgrp>summary{display:flex;align-items:center;gap:6px;padding:4px 0;font-size:11px;letter-spacing:.06em;list-style:none}
+.pgrp>summary::-webkit-details-marker{display:none}
+.pgrp>summary::before{content:"\25B8";width:10px;flex-shrink:0;transition:transform .15s}
+.pgrp[open]>summary::before{transform:rotate(90deg)}
+.pgrp>summary:hover{color:var(--text)}
+.pgrp>summary .pn{margin-left:auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--a1);text-transform:none;letter-spacing:0}
+.pgrp[open]>summary .pn{display:none}
+.pgrp>.chips{padding:2px 0 6px}
+.pgrp .pgrp{margin-left:12px}
 #poseTip{margin-top:6px;font-size:11px;color:var(--a1)}
 
 /* ---------- v3: prompt translator ---------- */

@@ -51,6 +51,7 @@ ControlNet pose · 2× upscale · gallery with search, filters, favorites, remix
   Routes are `/api/albums/{id}/move`, `/order`, `/remove`, `/transfer` and `PATCH /api/albums/{id}`.
   Custom order applies **only inside albums**. The main gallery is always newest first, and that's deliberate.
 - Frontend: ☑ Select (or Ctrl/Shift+click, or drag a box over the gallery; in Custom-order albums the box needs Select on), drag to reorder in album view, sort dropdown, import window, and drag-and-drop onto the gallery.
+- **Preset groups** in the sidebar fold open and closed (Styles, Characters, Poses, and each pose group). They start closed, open ones are remembered in localStorage `arrisa.presetGroups`, and a closed heading shows the names of presets that are on.
 - **Model descriptions:** hover text for the model dropdown, plus a line under it showing the selected model's description. They live in `MODEL_NOTES` in `frontend/app.js`.
   Each one is matched by a regex against the model file name, and the **first match wins**, so specific patterns (e.g. noob + vpred) must come before general ones (noob).
   When Jeremy says "update X's description", edit the text there. Unmatched models fall back to a generic note based on their engine family.

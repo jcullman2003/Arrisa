@@ -355,11 +355,30 @@ function renderPresets() {
   const groups = {};
   (S.presets.poses || []).forEach(p => (groups[p.group || "Other"] ||= []).push(p));
   $("#poseGroups").innerHTML = Object.entries(groups).map(([g, ps]) =>
-    `<div class="poseGroup"><span class="pg">${esc(g)}</span><div class="chips">${ps.map(p => chip(p, "p")).join("")}</div></div>`).join("");
+    `<details class="pgrp" data-pg="poses/${esc(g)}"><summary>${esc(g)}<span class="pn"></span></summary><div class="chips">${ps.map(p => chip(p, "p")).join("")}</div></details>`).join("");
+  syncPresetGroups();
   const tips = [...S.active].filter(k => k[0] === "p").map(k => findPreset(k)).filter(p => p?.tip).map(p => `${p.name}: ${p.tip}`);
   $("#poseTip").textContent = tips.join(" "); $("#poseTip").classList.toggle("hidden", !tips.length);
   $("#activePresets").innerHTML = [...S.active].map(k => `<button data-k="${esc(k)}" class="on">${esc(k.slice(2))} ✕</button>`).join("");
   $$("[data-k]").forEach(b => b.onclick = () => togglePreset(b.dataset.k));
+}
+// Preset groups start closed; the ones left open are remembered in this browser.
+function openPresetGroups() {
+  try { const v = JSON.parse(store.get("arrisa.presetGroups")); return new Set(Array.isArray(v) ? v : []); } catch { return new Set(); }
+}
+function syncPresetGroups() {
+  const open = openPresetGroups();
+  $$("details.pgrp").forEach(d => {
+    d.open = open.has(d.dataset.pg);
+    // names of the presets that are on, shown in the heading while the group is closed
+    const names = [...d.querySelectorAll(".chips button.on")].map(b => b.textContent).join(", ");
+    const pn = d.querySelector(".pn"); pn.textContent = names; pn.title = names;
+    d.ontoggle = () => {
+      const now = openPresetGroups();
+      if (d.open) now.add(d.dataset.pg); else now.delete(d.dataset.pg);
+      store.set("arrisa.presetGroups", JSON.stringify([...now]));
+    };
+  });
 }
 function findPreset(key) {
   const [kind, name] = [key[0], key.slice(2)];
