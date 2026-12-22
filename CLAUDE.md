@@ -47,6 +47,7 @@ ControlNet pose · 2× upscale · gallery with search, filters, favorites, remix
 **Added Dec 9 2026 (schema v3):**
 - **Import** (`POST /api/import`, one file per call). Takes PNG, JPG, WebP and GIF, saved as kind `imported` with an `imp_` file prefix.
   It checks for duplicates by sha256 (`images.hash`) and reads prompt and settings from A1111 `parameters` or ComfyUI `prompt` PNG text chunks.
+  The image date is the import time, so new imports land on top. The file's own date is kept in `extra.file_date`. Images imported before Dec 22 2026 still use the file's date.
 - **Album organizing:** `image_albums.position` holds the custom order. `albums.sort` is custom, newest, oldest or favorites. `albums.cover_id` is the chosen cover.
   Routes are `/api/albums/{id}/move`, `/order`, `/remove`, `/transfer` and `PATCH /api/albums/{id}`.
   Custom order applies **only inside albums**. The main gallery is always newest first, and that's deliberate.

@@ -168,7 +168,7 @@ class AlbumTransfer(BaseModel):
 class ImportIn(BaseModel):
     image_b64: str                         # data URL or raw base64
     name: str = ""                         # original file name (shown in the details)
-    modified: Optional[float] = None       # file's last-modified time in seconds; used as the image date
+    modified: Optional[float] = None       # file's last-modified time in seconds; kept in extra.file_date
     album_id: Optional[int] = None         # also add it to this album
 
 
@@ -358,8 +358,9 @@ def import_image(raw, name="", modified=None):
     extra = {"source": "import", "original_name": name[:200]} if name else {"source": "import"}
     if meta:
         extra["metadata"] = True
-    created = modified if modified and 0 < modified < time.time() + 86400 else None
-    return db.add(fname, params, kind="imported", extra=extra, file_hash=digest, created=created), False
+    if modified and 0 < modified < time.time() + 86400:
+        extra["file_date"] = modified      # for reference only; the image date is the import time, so imports land on top
+    return db.add(fname, params, kind="imported", extra=extra, file_hash=digest), False
 
 
 # ---------- worker ----------
