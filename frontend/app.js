@@ -934,7 +934,7 @@ function updateAlbumBar() {
   if (!a) return;
   $("#abTitle").textContent = `📁 ${a.name} · ${a.count} image${a.count === 1 ? "" : "s"}`;
   $("#abSort").value = a.sort || "custom";
-  $("#abHint").textContent = S.dragOK ? "Drag images to rearrange · Ctrl+click or Shift+click to pick several"
+  $("#abHint").textContent = S.dragOK ? "Drag images to rearrange · Press Select, then drag a box to pick several"
                                       : "Choose Custom to arrange images by hand";
 }
 
@@ -969,6 +969,87 @@ function updateSel() {
     b.disabled = !n || (b.dataset.s === "cover" && n !== 1);
   });
 }
+// drag a box over the gallery to pick several images (Esc while dragging cancels)
+function bindBoxSelect() {
+  const m = $("main"), gal = $("#gallery"), EDGE = 60;
+  let B = null;          // the drag in progress: start point (in page-content coordinates), pointer, box element
+  const eatClick = e => { e.preventDefault(); e.stopPropagation(); };
+
+  const hits = r => $$("#gallery .card[data-id]").filter(c => {      // ids of every card the box touches, in gallery order
+    const k = c.getBoundingClientRect();
+    return k.left < r.right && k.right > r.left && k.top < r.bottom && k.bottom > r.top;
+  }).map(c => +c.dataset.id);
+  const measure = () => {
+    const v = m.getBoundingClientRect(), x0 = B.x0 - m.scrollLeft, y0 = B.y0 - m.scrollTop;
+    const r = { left: Math.min(x0, B.px), right: Math.max(x0, B.px), top: Math.min(y0, B.py), bottom: Math.max(y0, B.py) };
+    const L = Math.max(r.left, v.left), T = Math.max(r.top, v.top);
+    Object.assign(B.el.style, { left: L + "px", top: T + "px",
+      width: Math.max(0, Math.min(r.right, v.right) - L) + "px", height: Math.max(0, Math.min(r.bottom, v.bottom) - T) + "px" });
+    B.ids = hits(r);
+    const now = new Set([...S.sel, ...B.ids]);
+    $$("#gallery .card[data-id]").forEach(c => c.classList.toggle("selected", now.has(+c.dataset.id)));
+  };
+  const frame = () => {
+    if (!B?.on) return;
+    const v = m.getBoundingClientRect(), up = v.top + EDGE - B.py, down = B.py - (v.bottom - EDGE);
+    if (up > 0) m.scrollTop -= Math.min(up, EDGE) / 3;               // near an edge: scroll, faster the closer
+    else if (down > 0) m.scrollTop += Math.min(down, EDGE) / 3;
+    measure();
+    B.raf = requestAnimationFrame(frame);
+  };
+  const finish = keep => {
+    const b = B;
+    if (b?.on && keep) measure();
+    B = null;
+    if (!b?.on) return;
+    cancelAnimationFrame(b.raf);
+    b.el.remove();
+    document.body.classList.remove("boxing");
+    window.addEventListener("click", eatClick, true);                // letting go must not open or untick an image
+    setTimeout(() => window.removeEventListener("click", eatClick, true), 0);
+    if (keep && b.ids.length) {
+      b.ids.forEach(i => S.sel.add(i));
+      S.lastSel = b.ids[b.ids.length - 1];
+      if (!S.selecting) return setSelecting(true);
+    }
+    paintSel();
+  };
+
+  m.addEventListener("pointerdown", e => {
+    if (B || e.button !== 0 || e.pointerType === "touch" || e.target.closest("button")) return;
+    if (!gal.contains(e.target) && e.target !== m) return;
+    if (e.clientX >= m.getBoundingClientRect().left + m.clientWidth || e.clientY < gal.getBoundingClientRect().top) return;   // scrollbar, or above the images
+    // Custom-order album: dragging rearranges, so the box needs Select on and a start point that isn't a ticked image
+    if (S.dragOK && (!S.selecting || S.sel.has(+e.target.closest(".card")?.dataset.id))) return;
+    B = { id: e.pointerId, on: false, x0: e.clientX + m.scrollLeft, y0: e.clientY + m.scrollTop,
+          sx: e.clientX, sy: e.clientY, px: e.clientX, py: e.clientY, ids: [] };
+  });
+  window.addEventListener("pointermove", e => {
+    if (!B || e.pointerId !== B.id) return;
+    if (!(e.buttons & 1)) return finish(true);
+    B.px = e.clientX; B.py = e.clientY;
+    if (B.on || Math.hypot(B.px - B.sx, B.py - B.sy) < 6) return;    // a small wobble is still a click
+    B.on = true;
+    try { m.setPointerCapture(B.id); } catch (err) {}
+    B.el = document.createElement("div"); B.el.id = "selBox";
+    document.body.append(B.el);
+    document.body.classList.add("boxing");
+    hideAlbumMenu();
+    frame();
+  });
+  window.addEventListener("pointerup", e => {
+    if (!B || e.pointerId !== B.id) return;
+    B.px = e.clientX; B.py = e.clientY;
+    finish(true);
+  });
+  window.addEventListener("pointercancel", () => finish(false));
+  window.addEventListener("blur", () => finish(true));
+  document.addEventListener("selectstart", e => { if (B) e.preventDefault(); });
+  window.addEventListener("keydown", e => {
+    if (e.key === "Escape" && B?.on) { e.preventDefault(); e.stopPropagation(); finish(false); }
+  }, true);
+}
+
 function forgetAlbum(ids, albumId, add) {      // keep the cached items' album lists right
   ids.forEach(id => { const it = S.items[id]; if (!it) return;
     it.albums = add ? [...new Set([...(it.albums || []), albumId])] : (it.albums || []).filter(x => x !== albumId);
@@ -987,8 +1068,8 @@ function refreshCard(it) {
 function bindCardDrag(c) {
   c.draggable = S.dragOK;
   c.ondragstart = e => {
-    if (!S.dragOK) { e.preventDefault(); return; }
     const id = +c.dataset.id;
+    if (!S.dragOK || (S.selecting && !S.sel.has(id))) { e.preventDefault(); return; }   // Select on: this drag draws a box
     S.dragIds = S.sel.has(id) ? selIds() : [id];
     e.dataTransfer.effectAllowed = "move";
     e.dataTransfer.setData("text/plain", String(id));
@@ -1157,6 +1238,7 @@ async function importFiles(list) {
 
 function bindOrganize() {
   $("#selectBtn").onclick = () => setSelecting(!S.selecting);
+  bindBoxSelect();
   $$("#selBar [data-s]").forEach(b => b.onclick = () => selAction(b.dataset.s, b));
   $("#abSort").onchange = async () => {
     if (!S.album) return;
