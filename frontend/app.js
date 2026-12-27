@@ -201,7 +201,26 @@ const FAM_FALLBACK = {
   sdxl: { label: "SDXL tags", supports: {}, defaults: {} },
   sdxl_vpred: { label: "SDXL v-pred (NoobAI)", supports: {}, defaults: {} },
   lumina2: { label: "Natural-language (Lumina 2)", supports: { regions: false, pose: false, quality_prefix: false }, defaults: {} },
+  anima: { label: "Anima Base", supports: { regions: false, pose: false }, defaults: {} },
+  anima_aesthetic: { label: "Anima Aesthetic", supports: { regions: false, pose: false }, defaults: {} },
 };
+const isAnima = f => f === "anima" || f === "anima_aesthetic";
+// Text encoder + VAE for split-file models. Anima needs its own pair, so each engine remembers its own choice.
+const splitPrefs = () => isAnima(S.family)
+  ? { te: ["arrisa.textenc.anima", /qwen.?3.?0?.?6b/i], vae: ["arrisa.vae.anima", /qwen.?image.?vae/i] }
+  : { te: ["arrisa.textenc", /gemma/i], vae: ["arrisa.vae", /^ae\b|flux|lumina/i] };
+function pickSplitFiles() {
+  const sp = splitPrefs();
+  const pick = (sel, list, [key, like]) => { const s = store.get(key); fill($(sel), list, list.includes(s) ? s : list.find(x => like.test(x)) || list[0]); };
+  pick("#textEnc", S.opts.text_encoders || [], sp.te);
+  pick("#vaeSel", S.opts.vaes || [], sp.vae);
+}
+function animaMissing() {                // Anima's two helper files, by the names on its official page
+  const out = [], none = (l, re) => !(l || []).some(x => re.test(x)), sp = splitPrefs();
+  if (none(S.opts.text_encoders, sp.te[1])) out.push("qwen_3_06b_base.safetensors (models/text_encoders)");
+  if (none(S.opts.vaes, sp.vae[1])) out.push("qwen_image_vae.safetensors (models/vae)");
+  return out;
+}
 const famDefs = () => S.opts.families || S.defaults.families || FAM_FALLBACK;
 const famLabel = f => famDefs()[f]?.label || f;
 function modelInfo(name = $("#model").value) {
@@ -230,12 +249,14 @@ function applyFamily(fromUser = false) {
   const prev = S.family, fam = currentFamily(), D = famDefs(), F = D[fam] || {}, sup = F.supports || {};
   const can = k => sup[k] !== false;
   S.family = fam;
-  // quality tags: tag models only
+  pickSplitFiles();
+  // quality tags: every family except Lumina 2
   const q = $("#qprefix");
   if (!can("quality_prefix")) { if (!q.disabled) S.qWas = q.checked; q.checked = false; q.disabled = true; }
   else if (q.disabled) { q.disabled = false; q.checked = S.qWas ?? true; }
   $("#qprefixRow").classList.toggle("disabled", q.disabled);
-  $("#qprefixRow").title = q.disabled ? "Quality tags are for tag-based SDXL models; Lumina 2 is prompted in plain sentences." : "";
+  $("#qprefixRow").title = q.disabled ? "Quality tags are for tag-based SDXL models; Lumina 2 is prompted in plain sentences."
+    : isAnima(fam) ? `Adds "${(F.quality_prefix || "").replace(/,\s*$/, "")}" in front of your prompt.` : "";
   // switching family: load that family's recommended settings and negative
   if (prev && prev !== fam) {
     const d = F.defaults || {};
@@ -246,7 +267,7 @@ function applyFamily(fromUser = false) {
     if (!n.value.trim() || n.value.trim() === negOf(prev)) n.value = negOf(fam);
     if (fromUser || S.modelsLoaded) toast(`${F.label || fam}: steps, CFG, sampler and negative set to its defaults.`);
   }
-  gateToggle("#poseOn", !can("pose"), "Pose (ControlNet) isn't available for this model family (no OpenPose ControlNet for Lumina 2).");
+  gateToggle("#poseOn", !can("pose"), `Pose (ControlNet) isn't available for ${isAnima(fam) ? "Anima models yet" : "this model family (no OpenPose ControlNet for Lumina 2)"}.`);
   if (!can("pose") && $("#poseOn").checked) { $("#poseOn").checked = false; $("#poseBox").classList.add("hidden"); }
   gateToggle("#regOn", !can("regions"), "Regions need an SDXL tag model; this family isn't set up for area prompts.");
   gateToggle("#faceOn", !can("face"), "Face detailer isn't available for this model family.");
@@ -260,19 +281,25 @@ function applyFamily(fromUser = false) {
   if (!can(S.mode) && S.mode !== "txt2img") clearSource();
   const mi = modelInfo(), feat = S.opts.features || {};
   $("#luminaFiles").classList.toggle("hidden", mi.loader !== "unet");
-  const hint = fam === "lumina2"
+  const missing = isAnima(fam) ? animaMissing() : [];
+  const hint = isAnima(fam)
+    ? (missing.length ? `Anima needs a file ComfyUI can't find: ${missing.join(" and ")}.`
+       : "Write at least two full sentences; very short prompts can give odd results. Arrisa adds the quality words. Regions and Pose are off for Anima. Face/hand fix is experimental here.")
+    : fam === "lumina2"
     ? (feat.lumina2 === false ? "Your ComfyUI looks too old for Lumina 2 (ModelSamplingAuraFlow / lumina2 text encoder missing). Update ComfyUI."
        : "Natural-language model: describe the picture in plain sentences. Arrisa adds the model's system prompt; quality tags, Regions and Pose are off. Face/hand fix is experimental here.")
     : fam === "sdxl_vpred" ? "v-prediction model: Arrisa adds ModelSamplingDiscrete (v_prediction, zsnr) + RescaleCFG 0.7. CFG 3.5–5 works best."
     : "";
   $("#famHint").textContent = hint; $("#famHint").classList.toggle("hidden", !hint);
-  $("#famHint").classList.toggle("warn", feat.lumina2 === false && fam === "lumina2");
+  $("#famHint").classList.toggle("warn", (feat.lumina2 === false && fam === "lumina2") || missing.length > 0);
   loraWarn(); renderRegions();
 }
 function loraWarn() {
   const names = getLoras().map(l => l.name), nl = n => /lumina|neta/i.test(n);
   let w = "";
-  if (names.length && S.family === "lumina2") {
+  if (names.length && isAnima(S.family)) {
+    w = "Only LoRAs made for Anima work here. NetaYume, SDXL and Illustrious LoRAs won't.";
+  } else if (names.length && S.family === "lumina2") {
     const odd = names.filter(n => !nl(n));
     w = "LoRAs must match the model family: use Lumina 2 (Neta) LoRAs here; SDXL / Illustrious LoRAs won't work." + (odd.length ? ` Check: ${odd.join(", ")}` : "");
   } else if (names.some(nl)) w = `"${names.find(nl)}" looks like a Lumina LoRA; it won't work with SDXL models.`;
@@ -291,6 +318,8 @@ async function changeFamily() {
 // Matched against the file name, first match wins, so the specific patterns come before the general ones.
 // Edit the text freely as you learn what each model is good at.
 const MODEL_NOTES = [
+  [/(^|[^a-z])anima.*aesthetic/i, "Anima Aesthetic: Anima tuned for a nicer, steadier look with less prompting. Understands full sentences, tags, or a mix. The easier of the two Animas. No Regions or Pose; only Anima LoRAs."],
+  [/(^|[^a-z])anima([^a-z]|base)/i, "Anima Base: the plain, most flexible Anima, and the one LoRAs are made from. Needs more description to look its best. Understands full sentences, tags, or a mix. No Regions or Pose; only Anima LoRAs."],
   [/wai/i, "WAI-Illustrious: everyday all-rounder. Clean, polished anime with bright colors and good hands; knows lots of characters. Easiest to get good results with. Start here. Prompt with tags."],
   [/noob.*v.?pred|v.?pred.*noob|v.?pred/i, "NoobAI v-pred: richer color and contrast, deep blacks, great lighting and night scenes. Pickier: low CFG (3.5–5) and the euler sampler (Arrisa sets these). Prompt with tags."],
   [/noob/i, "NoobAI-XL: Illustrious trained on much more art. Knows more characters and artist styles and follows detailed tag prompts closely; a little less polished out of the box. Prompt with tags."],
@@ -318,9 +347,6 @@ function fillModels(saved) {
   $("#model").innerHTML = un.length
     ? `<optgroup label="Checkpoints">${ck.map(opt).join("")}</optgroup><optgroup label="Diffusion models (split files)">${un.map(opt).join("")}</optgroup>`
     : ck.map(opt).join("");
-  const pick = (sel, list, key, like) => { const s = store.get(key); fill($(sel), list, list.includes(s) ? s : list.find(x => like.test(x)) || list[0]); };
-  pick("#textEnc", S.opts.text_encoders || [], "arrisa.textenc", /gemma/i);
-  pick("#vaeSel", S.opts.vaes || [], "arrisa.vae", /^ae\b|flux|lumina/i);
   showModelNote();
 }
 
@@ -662,10 +688,10 @@ function remix(it) {
     return toast("This image has no saved prompt yet. Use ✎ Edit prompt / notes to add one (or ✎ Image → Prompt to generate one), then Remix.", true);
   }
   if ([...$("#model").options].some(o => o.value === it.model) && $("#model").value !== it.model) {
-    $("#model").value = it.model; syncFamilySelect(); applyFamily();     // before the settings below, so they win
+    $("#model").value = it.model; showModelNote(); syncFamilySelect(); applyFamily();     // before the settings below, so they win
   }
   let p = it.prompt || "";
-  const qp = S.defaults.quality_prefix || "";
+  const qp = (famDefs()[it.extra?.family]?.quality_prefix ?? S.defaults.quality_prefix) || "";
   if (qp && p.startsWith(qp)) { p = p.slice(qp.length); $("#qprefix").checked = true; }
   else $("#qprefix").checked = false;
   $("#prompt").value = p; $("#negative").value = remixRegions(it.extra || {}, it.negative || "");
@@ -1950,8 +1976,8 @@ function bind() {
   $("#generate").onclick = generate;
   $("#model").onchange = () => { store.set("arrisa.model", $("#model").value); showModelNote(); syncFamilySelect(); applyFamily(true); };
   $("#family").onchange = changeFamily;
-  $("#textEnc").onchange = () => store.set("arrisa.textenc", $("#textEnc").value);
-  $("#vaeSel").onchange = () => store.set("arrisa.vae", $("#vaeSel").value);
+  $("#textEnc").onchange = () => store.set(splitPrefs().te[0], $("#textEnc").value);
+  $("#vaeSel").onchange = () => store.set(splitPrefs().vae[0], $("#vaeSel").value);
   $("#prompt").onkeydown = e => { if (e.key === "Enter" && e.ctrlKey) generate(); };
   $("#addLora").onclick = () => addLora();
   $("#batch").oninput = () => $("#batchVal").textContent = $("#batch").value;

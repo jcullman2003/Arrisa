@@ -13,8 +13,8 @@ import comfy_client as comfy
 import db
 import families
 import translator
-from config import (DEFAULTS, FAMILIES, FRONTEND, HOST, I2P, LUMINA2, MAX_BATCH, MAX_UPLOAD_MB, MODEL_FAMILIES,
-                    OUTPUTS, PORT, PRESETS_FILE, TEMPLATES_FILE, TRANSLATOR)
+from config import (ANIMA_FAMILIES, DEFAULTS, FAMILIES, FRONTEND, HOST, I2P, MAX_BATCH, MAX_UPLOAD_MB,
+                    MODEL_FAMILIES, OUTPUTS, PORT, PRESETS_FILE, TEMPLATES_FILE, TRANSLATOR)
 
 app = FastAPI(title="Arrisa")
 jobs = {}                 # job_id -> status dict
@@ -58,9 +58,9 @@ class GenRequest(BaseModel):
     prompt: str
     negative: Optional[str] = None
     model: str
-    family: Optional[str] = None        # sdxl | sdxl_vpred | lumina2; None/"auto" = model_families.json, then file name
+    family: Optional[str] = None        # a key of config.FAMILIES; None/"auto" = model_families.json, then file name
     loader: str = "checkpoint"          # checkpoint (models/checkpoints) | unet (models/diffusion_models, split files)
-    text_encoder: Optional[str] = None  # split files only (models/text_encoders); default config.LUMINA2
+    text_encoder: Optional[str] = None  # split files only (models/text_encoders); default config.LUMINA2 / ANIMA
     vae: Optional[str] = None           # split files only (models/vae)
     loras: List[Lora] = []
     width: int = DEFAULTS["width"]
@@ -471,16 +471,20 @@ def _prep(req):
     F = FAMILIES[fam]
     sup = F["supports"]
     if p["loader"] == "unet":
-        if fam != "lumina2":
-            raise HTTPException(400, "Only Lumina 2 models load from models/diffusion_models. "
+        if fam != "lumina2" and fam not in ANIMA_FAMILIES:
+            raise HTTPException(400, "Only Lumina 2 and Anima models load from models/diffusion_models. "
                                      "SDXL models must be full checkpoints in models/checkpoints.")
-        p["text_encoder"] = p.get("text_encoder") or LUMINA2["text_encoder"]
-        p["vae"] = p.get("vae") or LUMINA2["vae"]
+        split = comfy.split_files(fam)
+        p["text_encoder"] = p.get("text_encoder") or split["text_encoder"]
+        p["vae"] = p.get("vae") or split["vae"]
+    elif fam in ANIMA_FAMILIES:
+        raise HTTPException(400, "Anima models go in models/diffusion_models. This one is in models/checkpoints; "
+                                 "if it isn't an Anima model, set the Family dropdown back to Auto.")
     else:
         p.pop("text_encoder", None); p.pop("vae", None)
-    qp = p.pop("quality_prefix") and sup["quality_prefix"]   # quality tags only help tag-based models
-    if qp:
-        p["prompt"] = DEFAULTS["quality_prefix"] + p["prompt"]
+    qp = p.pop("quality_prefix") and sup["quality_prefix"]   # not for Lumina 2: plain sentences only
+    prefix = F.get("quality_prefix", DEFAULTS["quality_prefix"]) if qp else ""
+    p["prompt"] = prefix + p["prompt"]
     p["negative"] = p["negative"] if p["negative"] is not None else F.get("negative", DEFAULTS["negative"])
     for key, what in (("regions", "Regions"), ("controlnet", "Pose (ControlNet)")):
         if p.get(key) and not sup["pose" if key == "controlnet" else key]:
@@ -491,7 +495,7 @@ def _prep(req):
     regions = _check_regions(p.pop("regions", None))
     if regions:
         p["regions"] = regions
-        p["region_prefix"] = DEFAULTS["quality_prefix"] if qp else ""
+        p["region_prefix"] = prefix
         p["negative"] = _join_tags(p["negative"], *(r["negative"] for r in regions["regions"]))
     p["loras"] = [l for l in p["loras"] if l["name"]]
     files = {}

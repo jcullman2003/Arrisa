@@ -2,7 +2,8 @@
 import copy, json, time, uuid
 import requests
 import families
-from config import COMFY_URL, WORKFLOWS, MAX_LORAS, FACE, HAND, POSE, FAMILIES, LUMINA2, VPRED
+from config import (ANIMA, ANIMA_FAMILIES, COMFY_URL, WORKFLOWS, MAX_LORAS, FACE, HAND, POSE, FAMILIES, LUMINA2,
+                    VPRED)
 
 CLIENT_ID = str(uuid.uuid4())
 LORA_NODES = ["2", "3", "4", "5"]  # slot ids shared by txt2img/img2img/inpaint/face_detail/hand_detail
@@ -75,6 +76,7 @@ def _has_model(names, wanted):
 
 # ---------- graph helpers ----------
 CKPT = {"model": ["1", 0], "clip": ["1", 1], "vae": ["1", 2]}       # CheckpointLoaderSimple (one file)
+NO_CLIP_SKIP = ("lumina2",) + ANIMA_FAMILIES
 SPLIT = {"model": ["60", 0], "clip": ["61", 0], "vae": ["62", 0]}    # UNETLoader + CLIPLoader + VAELoader
 
 
@@ -91,14 +93,20 @@ def _retarget(g, old, new):
                 node["inputs"][k] = list(new)
 
 
+def split_files(fam):
+    """Text encoder / VAE / CLIPLoader type for a split-file model of this family."""
+    return ANIMA if fam in ANIMA_FAMILIES else LUMINA2
+
+
 def _split_nodes(p):
+    files = split_files(_family(p))
     return {
         "60": {"class_type": "UNETLoader", "_meta": {"title": "Diffusion model (models/diffusion_models)"},
                "inputs": {"unet_name": p["model"], "weight_dtype": "default"}},
         "61": {"class_type": "CLIPLoader", "_meta": {"title": "Text encoder (models/text_encoders)"},
-               "inputs": {"clip_name": p.get("text_encoder") or LUMINA2["text_encoder"], "type": LUMINA2["clip_type"]}},
+               "inputs": {"clip_name": p.get("text_encoder") or files["text_encoder"], "type": files["clip_type"]}},
         "62": {"class_type": "VAELoader", "_meta": {"title": "VAE (models/vae)"},
-               "inputs": {"vae_name": p.get("vae") or LUMINA2["vae"]}},
+               "inputs": {"vae_name": p.get("vae") or files["vae"]}},
     }
 
 
@@ -113,7 +121,7 @@ def _set_loader(g, p):
         for nid, node in _split_nodes(p).items():
             g[nid] = node
         return {k: list(v) for k, v in SPLIT.items()}
-    if any(n in g for n in ("60", "61", "62")):          # txt2img_lumina2.json ships split loaders
+    if any(n in g for n in ("60", "61", "62")):          # the split-file graphs, given a one-file checkpoint
         for k in SPLIT:
             _retarget(g, SPLIT[k], CKPT[k])
         for nid in ("60", "61", "62"):
@@ -171,7 +179,7 @@ def _apply_base(g, p):
             model, clip = [nid, 0], [nid, 1]
         else:
             del g[nid]  # unused slot: remove and rewire around it
-    if fam == "lumina2" and "12" in g:       # clip skip is an SD/SDXL thing; Gemma doesn't use it
+    if fam in NO_CLIP_SKIP and "12" in g:    # clip skip is an SD/SDXL thing; Gemma and Qwen don't use it
         del g["12"]
         _retarget(g, ["12", 0], clip)
     if "12" in g:
@@ -342,8 +350,9 @@ def _extras(g, p, refs, pose_name=None):
 # ---------- builders ----------
 def build_txt2img(p, pose_name=None):
     """Fill the txt2img workflow. p = dict of generation params (p['family'] picks the graph)."""
-    lumina = _family(p) == "lumina2"
-    g = copy.deepcopy(_load("txt2img_lumina2.json" if lumina else "txt2img_lora.json"))
+    fam = _family(p)
+    g = copy.deepcopy(_load("txt2img_lumina2.json" if fam == "lumina2" else
+                            "txt2img_anima.json" if fam in ANIMA_FAMILIES else "txt2img_lora.json"))
     refs = _apply_base(g, p)
     g["8"]["inputs"].update({"width": int(p["width"]), "height": int(p["height"]), "batch_size": 1})
     _sampler(g, p, refs["model"])
@@ -399,7 +408,7 @@ def build_upscale(p, uploaded_name):
     fam = _family(p)
     g = copy.deepcopy(_load("upscale.json"))
     refs = _set_loader(g, p)
-    if fam == "lumina2":
+    if fam in NO_CLIP_SKIP:
         del g["12"]
         _retarget(g, ["12", 0], refs["clip"])
         enc = refs["clip"]
@@ -413,7 +422,7 @@ def build_upscale(p, uploaded_name):
     g["7"]["inputs"].update({"clip": list(enc), "text": pos})
     g["8"]["inputs"].update({"clip": list(enc), "text": neg})
     g["9"]["inputs"].update({"seed": int(p["seed"]), "denoise": float(p["denoise"])})
-    if fam != "sdxl":            # v-pred / Lumina: the detail pass uses the image's own sampler settings
+    if fam != "sdxl":            # v-pred / Lumina / Anima: the detail pass uses the image's own sampler settings
         d = FAMILIES[fam]["defaults"]
         g["9"]["inputs"].update({"cfg": float(p.get("cfg") or d["cfg"]),
                                  "sampler_name": p.get("sampler") or d["sampler"],

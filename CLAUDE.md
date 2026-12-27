@@ -17,7 +17,7 @@ browser (frontend/)  →  FastAPI backend (backend/server.py, port 7861)  →  C
 - `backend/db.py`: SQLite schema and **migrations** (images, albums, image_albums). Schema version is in `SCHEMA_VERSION`.
 - `backend/comfy_client.py`: builds ComfyUI API graphs from `workflows/*.json` and runs them.
 - `backend/config.py`: all paths, ports and defaults. Edit paths here, not elsewhere.
-- `backend/families.py` + `model_families.json`: model engine families (`sdxl`, `sdxl_vpred`, `lumina2`).
+- `backend/families.py` + `model_families.json`: model engine families (`sdxl`, `sdxl_vpred`, `lumina2`, `anima`, `anima_aesthetic`).
 - `backend/translator.py`: plain English to Illustrious tags or regions through local Ollama.
 - `frontend/`: `index.html`, `style.css` and `app.js`. Plain JS with no build step and no external dependencies.
 - `workflows/`: ComfyUI API-format graphs. See `workflows/README.md` for node IDs the code relies on.
@@ -57,6 +57,9 @@ ControlNet pose · 2× upscale · gallery with search, filters, favorites, remix
 - **Notes filter:** `#fNotes` in the filter bar (All / Has notes / No notes), sent as `notes=yes|no` to `/api/gallery`. The rule is `HAS_NOTES` in `backend/db.py` and must match `hasNotes` in `frontend/app.js`.
 - **Find and replace:** Ctrl+H or the 🔁 Replace button (`#frBar`, `replaceInPrompt` in `frontend/app.js`). Changes the main prompt and the region boxes on screen, whole words only, any capitals, with Undo.
   It leaves the negative prompt, presets and saved images alone, on purpose.
+- **Anima (Dec 27 2026):** Anima Base and Anima Aesthetic are two families with their own `quality_prefix`, `negative` and defaults in `config.FAMILIES`; file names are in `ANIMA`.
+  Aesthetic must never get `score_` tags. Files in `models/diffusion_models` are recognised by `ANIMA_NAME` in `families.py`, which must not match "animagine" (SDXL).
+  Anima remembers its own text encoder and VAE (`splitPrefs` in `frontend/app.js`). Regions and Pose are off. Txt2img was run on the real PC in ComfyUI; the other modes, face/hand fix and upscale were only tested against a simulated engine.
 - **Model descriptions:** hover text for the model dropdown, plus a line under it showing the selected model's description. They live in `MODEL_NOTES` in `frontend/app.js`.
   Each one is matched by a regex against the model file name, and the **first match wins**, so specific patterns (e.g. noob + vpred) must come before general ones (noob).
   When Jeremy says "update X's description", edit the text there. Unmatched models fall back to a generic note based on their engine family.

@@ -62,6 +62,7 @@ TRANSLATOR = {
 # ---------- model engine families ----------
 # Which graph a model needs. Auto-detect: the first substring (lowercase) found in the file name wins;
 # no match = "sdxl" for checkpoints, "lumina2" for split files in models/diffusion_models.
+# Anima files are recognised separately, in families.py ("anima" is also the start of "animagine", an SDXL model).
 # The Family dropdown next to the Model picker saves per-model overrides in model_families.json.
 MODEL_FAMILIES = {
     "netayume": "lumina2",
@@ -87,7 +88,20 @@ FAMILIES = {
                 "negative": "low quality, worst quality, blurry, jpeg artifacts, watermark, signature, text, "
                             "bad anatomy, deformed hands, extra fingers, missing fingers, extra limbs, "
                             "distorted face, cropped"},
+    # Anima (circlestone-labs): sentences and/or tags, Qwen3 0.6B text encoder, split files only. Two versions, two sets of settings.
+    "anima": {"label": "Anima Base",
+              "supports": dict(_ALL, regions=False, pose=False),
+              "defaults": {"steps": 50, "cfg": 4.5, "sampler": "euler", "scheduler": "simple"},
+              "quality_prefix": "masterpiece, best quality, score_7, ",
+              "negative": "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, sepia"},
+    # The Aesthetic version should get no score_ tags, in the prompt or the negative (its model page says so)
+    "anima_aesthetic": {"label": "Anima Aesthetic",
+                        "supports": dict(_ALL, regions=False, pose=False),
+                        "defaults": {"steps": 50, "cfg": 4.5, "sampler": "euler", "scheduler": "simple"},
+                        "quality_prefix": "masterpiece, best quality, ",
+                        "negative": "worst quality, low quality, blurry, jpeg artifacts, sepia"},
 }
+ANIMA_FAMILIES = ("anima", "anima_aesthetic")
 VPRED = {"zsnr": True, "rescale_cfg": 0.7}     # rescale_cfg 0 = leave RescaleCFG out
 # Lumina 2 settings. File names change between releases: check the model page and edit these.
 LUMINA2 = {
@@ -98,4 +112,10 @@ LUMINA2 = {
     # Neta Lumina expects a system prompt in front of the text. Set to "" if your model's page says otherwise.
     "prompt_prefix": "You are an assistant designed to generate anime images based on textual prompts. <Prompt Start>\n",
     "negative_prefix": "You are an assistant designed to generate low-quality images based on textual prompts. <Prompt Start>\n",
+}
+# Anima settings (file names from huggingface.co/circlestone-labs/Anima). No shift node: ComfyUI has the right value built in.
+ANIMA = {
+    "text_encoder": "qwen_3_06b_base.safetensors",    # models/text_encoders
+    "vae": "qwen_image_vae.safetensors",              # models/vae
+    "clip_type": "stable_diffusion",                  # CLIPLoader type (ComfyUI recognises the file itself)
 }

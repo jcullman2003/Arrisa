@@ -1,5 +1,5 @@
 """Model engine families: which graph a model needs (SDXL tags, SDXL v-pred, Lumina 2 natural language)."""
-import json, threading
+import json, re, threading
 from config import FAMILIES, FAMILIES_FILE, MODEL_FAMILIES
 
 _lock = threading.Lock()
@@ -32,8 +32,14 @@ def set_override(name, family):
         FAMILIES_FILE.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
+# "anima" as its own word, or directly followed by a version name. Never matches "animagine".
+ANIMA_NAME = re.compile(r"(?<![a-z])anima(?![a-z])|(?<![a-z])anima(?=base|aesthetic)")
+
+
 def auto_family(name, loader="checkpoint"):
     low = str(name or "").lower()
+    if loader == "unet" and ANIMA_NAME.search(low):
+        return "anima_aesthetic" if "aesthetic" in low else "anima"
     for sub, fam in MODEL_FAMILIES.items():
         if sub.lower() in low and fam in FAMILIES:
             return fam

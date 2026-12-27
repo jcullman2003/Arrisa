@@ -60,12 +60,19 @@ img2img, inpaint, face/hand fix and upscale for this family reuse the SDXL graph
 `12` and inserts `63`. ControlNet and Regions are not used for this family.
 **File names, sampler and shift are the published defaults at the time of writing: check your model's page.**
 
+## txt2img_anima.json  (Anima Base / Anima Aesthetic)
+`60` **UNETLoader** + `61` **CLIPLoader** (type `stable_diffusion`, `qwen_3_06b_base.safetensors`) + `62` **VAELoader**
+(`qwen_image_vae.safetensors`) -> LoRA slots `2`–`5` -> prompts `6`/`7` (no clip skip) -> `8` **EmptyLatentImage** -> KSampler `9`
+(50 steps, CFG 4.5, `euler`, `simple`) -> decode `10` -> Save `11`. Built-in nodes only, and no shift node (ComfyUI has it built in).
+img2img, inpaint, face/hand fix and upscale reuse the SDXL graphs with the loader swapped and clip skip removed.
+
 ## Engine families and extra node ids
 | Family | Graph change | Node ids |
 |---|---|---|
 | `sdxl` (SDXL tags) | none | — |
 | `sdxl_vpred` (NoobAI v-pred) | `ModelSamplingDiscrete` (v_prediction, zsnr) + `RescaleCFG` 0.7 after the LoRAs | `64`, `65` |
 | `lumina2` (Natural-language) | split or one-file loader, no clip skip, `ModelSamplingAuraFlow`, SD3 latent | `60`–`63` |
+| `anima`, `anima_aesthetic` | split loader, no clip skip; the two differ only in quality words and negative | `60`–`62` |
 The family comes from the request (Family dropdown), else `model_families.json`, else a file-name match in `config.MODEL_FAMILIES`.
 
 ## upscale.json
