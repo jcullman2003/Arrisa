@@ -148,7 +148,7 @@ async function init() {
   if (st) S.defaults = st.defaults;
   const d = S.defaults;
   $("#steps").value = d.steps ?? 28; $("#cfg").value = d.cfg ?? 5.5;
-  $("#negative").value = d.negative ?? "";
+  loadNegative();
   setRange("#faceDn", d.face_denoise ?? 0.4); setRange("#handDn", d.hand_denoise ?? 0.5);
   setRange("#poseStr", d.pose_strength ?? 0.8);
   setRange("#poseEnd", d.pose_end ?? 1); $("#grow").value = d.inpaint_grow ?? 8;
@@ -194,6 +194,30 @@ async function loadModels() {
     syncFamilySelect(); applyFamily();
     S.modelsLoaded = true;
   } catch (e) { toast("Couldn't load models: " + e.message, true); }
+}
+
+// ---------- negative prompt, remembered per model file ----------
+// Only his own wording is stored; a model without an entry shows its family's built-in negative.
+// Remix fills the box without saving, so his own negative is back after a refresh or model switch unless he edits the box.
+const savedNegs = () => { try { return JSON.parse(store.get("arrisa.negatives")) || {}; } catch { return {}; } };
+const negModel = () => $("#model").value || store.get("arrisa.model") || "";     // the list is empty while ComfyUI is offline
+const builtinNeg = (f = S.family) => (famDefs()[f]?.negative ?? S.defaults.negative ?? "").trim();
+const myNeg = () => savedNegs()[negModel()] ?? builtinNeg();
+function loadNegative() { S.negModel = negModel(); $("#negative").value = myNeg(); }
+function saveNegative() {
+  const all = savedNegs(), v = $("#negative").value;
+  if (v.trim() === builtinNeg()) delete all[negModel()]; else all[negModel()] = v;
+  store.set("arrisa.negatives", JSON.stringify(all));
+}
+function setNegative(v) {                // templates and Translate add to the box; saved too, unless it holds a remixed image's negative
+  const mine = $("#negative").value === myNeg();
+  $("#negative").value = v;
+  if (mine) saveNegative();
+}
+function resetNegative() {
+  if (savedNegs()[negModel()] !== undefined && !confirm("Go back to the built-in negative prompt? The one you saved for this model will be erased.")) return;
+  $("#negative").value = builtinNeg(); saveNegative();
+  toast("Negative prompt is back to the built-in one for this model.");
 }
 
 // ---------- model engine families ----------
@@ -257,16 +281,16 @@ function applyFamily(fromUser = false) {
   $("#qprefixRow").classList.toggle("disabled", q.disabled);
   $("#qprefixRow").title = q.disabled ? "Quality tags are for tag-based SDXL models; Lumina 2 is prompted in plain sentences."
     : isAnima(fam) ? `Adds "${(F.quality_prefix || "").replace(/,\s*$/, "")}" in front of your prompt.` : "";
-  // switching family: load that family's recommended settings and negative
+  // switching family: load that family's recommended settings
   if (prev && prev !== fam) {
     const d = F.defaults || {};
     if (d.steps != null) $("#steps").value = d.steps;
     if (d.cfg != null) $("#cfg").value = d.cfg;
     setOpt("#sampler", d.sampler); setOpt("#scheduler", d.scheduler);
-    const negOf = f => (D[f]?.negative ?? S.defaults.negative ?? "").trim(), n = $("#negative");
-    if (!n.value.trim() || n.value.trim() === negOf(prev)) n.value = negOf(fam);
-    if (fromUser || S.modelsLoaded) toast(`${F.label || fam}: steps, CFG, sampler and negative set to its defaults.`);
+    if (fromUser || S.modelsLoaded) toast(`${F.label || fam}: steps, CFG and sampler set to its defaults.`);
   }
+  // each model has its own negative; a new family on the same model only swaps an untouched built-in one
+  if (S.negModel !== negModel() || (savedNegs()[negModel()] === undefined && $("#negative").value === builtinNeg(prev))) loadNegative();
   gateToggle("#poseOn", !can("pose"), `Pose (ControlNet) isn't available for ${isAnima(fam) ? "Anima models yet" : "this model family (no OpenPose ControlNet for Lumina 2)"}.`);
   if (!can("pose") && $("#poseOn").checked) { $("#poseOn").checked = false; $("#poseBox").classList.add("hidden"); }
   gateToggle("#regOn", !can("regions"), "Regions need an SDXL tag model; this family isn't set up for area prompts.");
@@ -1417,7 +1441,7 @@ function useTemplate(replace) {
     const before = p.value.slice(0, s).replace(/[\s,]+$/, ""), after = p.value.slice(e).replace(/^[\s,]+/, "");
     p.value = [before, text, after].filter(Boolean).join(", ");
   }
-  if (t.negative) { const n = $("#negative"); if (!n.value.includes(t.negative)) n.value = [n.value.trim(), t.negative].filter(Boolean).join(", "); }
+  if (t.negative) { const n = $("#negative"); if (!n.value.includes(t.negative)) setNegative([n.value.trim(), t.negative].filter(Boolean).join(", ")); }
   $("#tplModal").classList.add("hidden");
   p.focus(); toast(toRegions ? "Template sent to the shared prompt and Regions" : replace ? "Prompt replaced from template" : "Template inserted");
 }
@@ -1844,7 +1868,7 @@ function addNegatives(neg) {
   if (!neg || !$("#trNegAdd").checked) return;
   const n = $("#negative"), have = new Set(n.value.split(",").map(s => s.trim().toLowerCase()));
   const add = neg.split(",").map(s => s.trim()).filter(s => s && !have.has(s.toLowerCase()));
-  if (add.length) n.value = joinTags(n.value, ...add);
+  if (add.length) setNegative(joinTags(n.value, ...add));
 }
 function useTranslation(replace) {
   const text = trFlat(); if (!text) return toast("Nothing to use yet", true);
@@ -1973,6 +1997,7 @@ function bind() {
   $("#generate").onclick = generate;
   $("#model").onchange = () => { store.set("arrisa.model", $("#model").value); showModelNote(); syncFamilySelect(); applyFamily(true); };
   $("#family").onchange = changeFamily;
+  $("#negative").oninput = saveNegative; $("#negReset").onclick = resetNegative;
   $("#textEnc").onchange = () => store.set(splitPrefs().te[0], $("#textEnc").value);
   $("#vaeSel").onchange = () => store.set(splitPrefs().vae[0], $("#vaeSel").value);
   $("#prompt").onkeydown = e => { if (e.key === "Enter" && e.ctrlKey) generate(); };

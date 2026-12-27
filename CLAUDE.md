@@ -61,6 +61,8 @@ ControlNet pose · 2× upscale · gallery with search, filters, favorites, remix
 - **Anima (Dec 27 2026):** Anima Base and Anima Aesthetic are two families with their own `quality_prefix`, `negative` and defaults in `config.FAMILIES`; file names are in `ANIMA`.
   Aesthetic must never get `score_` tags. Files in `models/diffusion_models` are recognised by `ANIMA_NAME` in `families.py`, which must not match "animagine" (SDXL).
   Anima remembers its own text encoder and VAE (`splitPrefs` in `frontend/app.js`). Regions and Pose are off. Txt2img was run on the real PC in ComfyUI; the other modes, face/hand fix and upscale were only tested against a simulated engine.
+- **Remembered negative prompt (Dec 27 2026):** saved per model file in localStorage `arrisa.negatives` (`savedNegs` and friends in `frontend/app.js`). Only his own wording is stored; otherwise the family's built-in negative shows.
+  Remix fills the box without saving; editing the box saves it. ↺ Reset (`#negReset`) erases the saved one for that model. Code that adds to the box must go through `setNegative`.
 - **Model descriptions:** hover text for the model dropdown, plus a line under it showing the selected model's description. They live in `MODEL_NOTES` in `frontend/app.js`.
   Each one is matched by a regex against the model file name, and the **first match wins**, so specific patterns (e.g. noob + vpred) must come before general ones (noob).
   When Jeremy says "update X's description", edit the text there. Unmatched models fall back to a generic note based on their engine family.

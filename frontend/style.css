@@ -37,7 +37,8 @@ details label input,details label select{margin-top:3px}
 main{flex:1;overflow-y:auto;padding:18px 22px}
 #promptBar{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;box-shadow:0 8px 24px #0008}
 #prompt{min-height:70px;resize:vertical;font-size:15px}
-#negative{margin-top:8px;min-height:38px;resize:vertical;font-size:13px;color:var(--dim)}
+#negRow{display:flex;gap:8px;align-items:flex-start;margin-top:8px}#negReset{flex:none}
+#negative{flex:1;min-width:0;min-height:38px;resize:vertical;font-size:13px;color:var(--dim)}
 #frBar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;padding:8px;background:var(--panel2);border:1px solid var(--a1);border-radius:10px}
 #frBar input{flex:1 1 140px;width:auto;min-width:0;background:var(--panel)}
 #frBar .hint{flex-basis:100%;margin:0;font-size:12px}#frBar .hint:empty{display:none}
