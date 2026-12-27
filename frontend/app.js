@@ -1574,6 +1574,71 @@ function bindI2P() {
 }
 
 
+// ---------- find and replace in the prompt (Ctrl+H) ----------
+// Works on the main prompt plus the region boxes on screen. Never touches the negative prompt, presets or saved images.
+const frUndo = [];                         // [{before, after}], newest last
+const frSnap = () => ({ prompt: $("#prompt").value, regions: S.regions.items.map(r => r.prompt) });
+const frSame = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+function frRegex(find) {                   // whole words, any capitals; "Rukia's" and "rukia_kuchiki" count as the word Rukia
+  const W = "[\\p{L}\\p{N}\\p{M}]", isW = c => /[\p{L}\p{N}\p{M}]/u.test(c), ch = [...find];
+  const body = find.replace(/[\\^$.*+?()[\]{}|\/]/g, "\\$&").replace(/\s+/g, "\\s+");
+  return new RegExp((isW(ch[0]) ? `(?<!${W})` : "") + body + (isW(ch[ch.length - 1]) ? `(?!${W})` : ""), "giu");
+}
+function frPut(s) {
+  $("#prompt").value = s.prompt;
+  S.regions.items.forEach((r, i) => { r.prompt = s.regions[i]; });
+  saveRegions(); renderRegions(true);
+}
+function frShowUndo() {                    // only offered while the prompt is still as the replace left it
+  const u = frUndo[frUndo.length - 1];
+  $("#frUndo").classList.toggle("hidden", !u || !frSame(u.after, frSnap()));
+}
+function replaceInPrompt() {
+  const find = $("#frFind").value.trim(), to = $("#frWith").value.trim(), msg = $("#frMsg");
+  if (!find) { msg.textContent = "Type the word to find first."; return $("#frFind").focus(); }
+  const re = frRegex(find), before = frSnap(), shown = regionsActive() ? LAYOUTS[S.regions.layout].pos.length : 0;
+  let n = 0;
+  const swap = t => t.replace(re, () => { n++; return to; });
+  const after = { prompt: swap(before.prompt), regions: before.regions.map((t, i) => i < shown ? swap(t) : t) };
+  if (n && !frSame(before, after)) { frPut(after); frUndo.push({ before, after }); }
+  const inPresets = [...S.active].map(findPreset).filter(p => p && (p.prompt || "").search(re) >= 0).map(p => p.name);
+  msg.textContent = (!n ? `"${find}" isn't in the prompt.` : to ? `Replaced ${n} × "${find}" with "${to}".` : `Removed ${n} × "${find}".`)
+    + (inPresets.length ? ` It's also in a preset that is on (${inPresets.join(", ")}), which wasn't changed.` : "");
+  frShowUndo();
+}
+function openReplace() {
+  const a = document.activeElement;         // a word selected in a prompt box goes straight into Find
+  const picked = a?.matches("#prompt, .rp") ? a.value.slice(a.selectionStart, a.selectionEnd).trim() : "";
+  if (picked && !picked.includes("\n")) $("#frFind").value = picked;
+  $("#frMsg").textContent = "";
+  $("#frBar").classList.remove("hidden"); frShowUndo();
+  const f = picked ? $("#frWith") : $("#frFind"); f.focus(); f.select();
+}
+function closeReplace() { $("#frBar").classList.add("hidden"); $("#prompt").focus(); }
+function bindReplace() {
+  $("#frBtn").onmousedown = e => e.preventDefault();       // keep the selection in the prompt box
+  $("#frBtn").onclick = () => $("#frBar").classList.contains("hidden") ? openReplace() : closeReplace();
+  $("#frAll").onclick = replaceInPrompt;
+  $("#frClose").onclick = closeReplace;
+  $("#frUndo").onclick = () => {
+    const u = frUndo.pop(); if (!u) return;
+    if (frSame(u.after, frSnap())) { frPut(u.before); $("#frMsg").textContent = "Undone. The old prompt is back."; }
+    else { frUndo.length = 0; $("#frMsg").textContent = "The prompt has changed since then, so there is nothing to undo."; }
+    frShowUndo();
+  };
+  $("#promptRow").addEventListener("input", frShowUndo);
+  $("#frBar").onkeydown = e => {
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeReplace(); }
+    else if (e.key === "Enter" && e.target.matches("input") && !e.isComposing) { e.preventDefault(); replaceInPrompt(); }
+  };
+  window.addEventListener("keydown", e => {  // capture: the browser would open its History, and the viewer uses H
+    if (!e.ctrlKey || e.shiftKey || e.altKey || e.metaKey || e.key.toLowerCase() !== "h") return;
+    e.preventDefault(); e.stopPropagation();
+    const covered = ["#lightbox", "#viewer", "#presetModal", "#i2pModal", ".modal"].some(s => $$(s).some(m => !m.classList.contains("hidden")));
+    if (!covered) openReplace();
+  }, true);
+}
+
 // ---------- regional prompting ----------
 const LAYOUTS = {
   left_right: { name: "Left / Right", pos: ["left", "right"] },
@@ -1879,6 +1944,7 @@ function bindExtras() {
 function bind() {
   bindI2P();
   bindRegions();
+  bindReplace();
   bindTranslator();
   bindExtras();
   $("#generate").onclick = generate;

@@ -164,11 +164,21 @@
       </div>
       <div id="regionBoxes" class="hidden"></div>
     </div>
+    <div id="frBar" class="hidden">
+      <input id="frFind" placeholder="Find" autocomplete="off" spellcheck="false">
+      <span>→</span>
+      <input id="frWith" placeholder="Replace with" autocomplete="off" spellcheck="false">
+      <button id="frAll" class="gradient">Replace all</button>
+      <button id="frUndo" class="hidden" title="Put the old prompt back">↶ Undo</button>
+      <button id="frClose" class="mini" title="Close (Esc)">✕</button>
+      <div id="frMsg" class="hint"></div>
+    </div>
     <textarea id="negative" placeholder="Negative prompt"></textarea>
     <div class="promptActions">
       <div id="activePresets" class="chips small"></div>
       <div class="row">
         <button id="trBtn" title="Translate a plain-English description into Danbooru tags (local LLM via Ollama)">✨ Translate</button>
+        <button id="frBtn" title="Find a word in the prompt and swap it for another (Ctrl+H)">🔁 Replace</button>
         <button id="tplBtn" title="Prompt templates">📋 Templates</button>
         <select id="i2pMode" title="Image to prompt mode"><option value="both">Tags + Description</option><option value="tags">Tags</option><option value="caption">Description</option></select>
         <button id="i2pBtn" title="Image to prompt (or drop/paste an image here)">🖼 → ✎</button>

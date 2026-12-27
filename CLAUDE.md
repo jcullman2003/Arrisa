@@ -55,6 +55,8 @@ ControlNet pose · 2× upscale · gallery with search, filters, favorites, remix
 - **Preset groups** in the sidebar fold open and closed (Styles, Characters, Poses, and each pose group). They start closed, open ones are remembered in localStorage `arrisa.presetGroups`, and a closed heading shows the names of presets that are on.
 - **Notes icon:** 📝 at the bottom right of a gallery card (`hasNotes` in `frontend/app.js`). Imports show it once they have a prompt or a note; images made in Arrisa only when they have a note, because they always have a prompt.
 - **Notes filter:** `#fNotes` in the filter bar (All / Has notes / No notes), sent as `notes=yes|no` to `/api/gallery`. The rule is `HAS_NOTES` in `backend/db.py` and must match `hasNotes` in `frontend/app.js`.
+- **Find and replace:** Ctrl+H or the 🔁 Replace button (`#frBar`, `replaceInPrompt` in `frontend/app.js`). Changes the main prompt and the region boxes on screen, whole words only, any capitals, with Undo.
+  It leaves the negative prompt, presets and saved images alone, on purpose.
 - **Model descriptions:** hover text for the model dropdown, plus a line under it showing the selected model's description. They live in `MODEL_NOTES` in `frontend/app.js`.
   Each one is matched by a regex against the model file name, and the **first match wins**, so specific patterns (e.g. noob + vpred) must come before general ones (noob).
   When Jeremy says "update X's description", edit the text there. Unmatched models fall back to a generic note based on their engine family.
