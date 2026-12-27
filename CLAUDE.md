@@ -53,6 +53,7 @@ ControlNet pose · 2× upscale · gallery with search, filters, favorites, remix
   Custom order applies **only inside albums**. The main gallery is always newest first, and that's deliberate.
 - Frontend: ☑ Select (or Ctrl/Shift+click, or drag a box over the gallery; in Custom-order albums the box needs Select on), drag to reorder in album view, sort dropdown, import window, and drag-and-drop onto the gallery.
 - **Preset groups** in the sidebar fold open and closed (Styles, Characters, Poses, and each pose group). They start closed, open ones are remembered in localStorage `arrisa.presetGroups`, and a closed heading shows the names of presets that are on.
+- **Hover buttons (Dec 27 2026):** a gallery card shows only Favorite, Album, Download and Delete on hover, on purpose (`card` in `frontend/app.js`). Every action is in the details view that opens on click (`.lbBtns` in `index.html`).
 - **Notes icon:** 📝 at the bottom right of a gallery card (`hasNotes` in `frontend/app.js`). Imports show it once they have a prompt or a note; images made in Arrisa only when they have a note, because they always have a prompt.
 - **Notes filter:** `#fNotes` in the filter bar (All / Has notes / No notes), sent as `notes=yes|no` to `/api/gallery`. The rule is `HAS_NOTES` in `backend/db.py` and must match `hasNotes` in `frontend/app.js`.
 - **Find and replace:** Ctrl+H or the 🔁 Replace button (`#frBar`, `replaceInPrompt` in `frontend/app.js`). Changes the main prompt and the region boxes on screen, whole words only, any capitals, with Undo.

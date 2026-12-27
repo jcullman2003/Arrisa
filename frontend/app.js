@@ -605,9 +605,6 @@ function card(it) {
     ${BADGE[it.kind] ? `<span class="badge k-${it.kind}">${BADGE[it.kind]}</span>` : ""}
     ${it.favorite ? '<span class="fav">★</span>' : ""}
     <div class="ov"><button data-a="fav" title="Favorite">${it.favorite ? "★" : "☆"}</button>
-    <button data-a="remix" title="Remix">↻</button><button data-a="img2img" title="Image → Image">⇄</button>
-    <button data-a="inpaint" title="Inpaint">🖌</button><button data-a="face" title="Fix face">☺</button><button data-a="hands" title="Fix hands">✋</button>
-    <button data-a="upscale" title="Upscale">⤢</button><button data-a="i2p" title="Image to prompt">✎</button>
     <button data-a="album" class="${nAl ? "lit" : ""}" title="${nAl ? `In ${nAl} album${nAl === 1 ? "" : "s"} (click to change)` : "Add to album"}">📁${nAl > 1 ? nAl : ""}</button>
     <button data-a="download" title="Download">⬇</button><button data-a="delete" title="Delete">🗑</button></div>`;
   c.onclick = e => {
