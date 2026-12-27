@@ -30,7 +30,8 @@ const S = { defaults: {}, opts: { loras: [], controlnets: [], features: {} }, pr
             items: {}, active: new Set(), size: [832, 1216], ratio: "portrait-2x3", orient: null, tier: 1, offset: 0, current: null, busy: false,
             mode: "txt2img", src: null, pendingMode: null, pose: null, family: "sdxl",
             albums: [], templates: [], tpl: null, caret: null,
-            sel: new Set(), selecting: false, lastSel: null, album: null, dragOK: false, dragIds: null, importing: null };
+            sel: new Set(), selecting: false, lastSel: null, album: null, dragOK: false, dragIds: null, importing: null,
+            edited: new Set() };
 
 
 // ---------- appearance ----------
@@ -564,6 +565,8 @@ async function runSingle(url, body, it, doneMsg) {   // one-image jobs: upscale,
 // ---------- gallery ----------
 // 📝 on a card: imports count once they have a prompt or a note; images made here always have a prompt, so only a note counts
 const hasNotes = it => !!((it.extra || {}).notes || "").trim() || (it.kind === "imported" && !!(it.prompt || "").trim());
+// Notes filter (the search itself is HAS_NOTES in backend/db.py, same rule)
+const fitsNotes = it => !$("#fNotes").value || ($("#fNotes").value === "yes") === hasNotes(it);
 
 function card(it) {
   S.items[it.id] = it;
@@ -602,6 +605,7 @@ async function loadGallery(reset) {
   updateAlbumBar();
   const q = new URLSearchParams({ q: $("#search").value, model: $("#fModel").value,
     favorites: $("#fFav").checked, album: ($("#fAlbum").value === "none" ? 0 : $("#fAlbum").value || 0), kind: $("#fKind").value,
+    notes: $("#fNotes").value,
     limit: 60, offset: S.offset });
   if ($("#fAlbum").value === "none") q.set("unsorted", "true");
   try {
@@ -789,7 +793,12 @@ function bindViewer() {
 }
 const typing = e => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
 
-function closeLightbox() { closeViewer(); $("#lightbox").classList.add("hidden"); S.current = null; S.editing = false; hideAlbumMenu(); }
+function closeLightbox() {
+  // an edited image that no longer fits the Notes filter leaves the gallery now, not while you're still browsing from it
+  S.edited.forEach(id => { if (S.items[id] && !fitsNotes(S.items[id])) { cardOf(id)?.remove(); S.sel.delete(id); } });
+  if (S.edited.size) { S.edited.clear(); updateSel(); }
+  closeViewer(); $("#lightbox").classList.add("hidden"); S.current = null; S.editing = false; hideAlbumMenu();
+}
 
 // ---------- edit prompt / negative / notes ----------
 function openEdit(it) {
@@ -811,8 +820,12 @@ async function saveEdit(it) {
   try {
     const r = await post(`/api/gallery/${it.id}/edit`,
       { prompt: $("#edPrompt").value, negative: $("#edNeg").value, notes: $("#edNotes").value });
+    const fit = fitsNotes(it);
     it.prompt = r.prompt; it.negative = r.negative; it.extra = r.extra;
+    // the edit moved it in or out of the Notes filter: keep "load more" in step so it doesn't skip an image
+    if (fit !== fitsNotes(it)) S.offset = Math.max(0, S.offset + (fit ? -1 : 1));
     document.querySelector(`.card[data-id="${it.id}"]`)?.replaceWith(card(it));
+    S.edited.add(it.id);
     renderLightbox(it);
     toast("Saved ✦");
   } catch (e) { btn.disabled = false; toast("Couldn't save: " + e.message, true); }
@@ -1847,7 +1860,7 @@ function bindExtras() {
   $("#tfCancel").onclick = () => S.tpl ? showTpl(S.tpl.id) : showTplPane("empty");
   // albums
   $("#fAlbum").onchange = () => { setSelecting(false); loadGallery(true); };
-  $("#fKind").onchange = () => loadGallery(true);
+  $("#fNotes").onchange = $("#fKind").onchange = () => loadGallery(true);
   bindOrganize();
   $("#manageAlbums").onclick = () => { renderAlbumModal(); $("#albumModal").classList.remove("hidden"); $("#albumNew").focus(); };
   $("#albumClose").onclick = () => $("#albumModal").classList.add("hidden");

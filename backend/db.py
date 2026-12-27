@@ -134,9 +134,18 @@ ALBUM_ORDER = {"custom": "ia.position ASC, ia.added DESC",
                "favorites": "images.favorite DESC, ia.position ASC"}
 
 
-def search(q="", model="", lora="", favorites=False, limit=60, offset=0, album=0, kind="", sort="", unsorted=False):
+# Same rule as the notes icon (hasNotes in frontend/app.js): a note counts on any image,
+# a prompt counts only on imports. Keep the two in step.
+_BLANKS = "' ' || char(9, 10, 11, 12, 13, 160)"
+HAS_NOTES = (f"(trim(COALESCE(CASE WHEN json_valid(extra) THEN json_extract(extra, '$.notes') END, ''), {_BLANKS}) != '' "
+             f"OR (kind = 'imported' AND trim(COALESCE(prompt, ''), {_BLANKS}) != ''))")
+
+
+def search(q="", model="", lora="", favorites=False, limit=60, offset=0, album=0, kind="", sort="", unsorted=False,
+           notes=""):
     """Gallery query. Inside an album the order is the album's sort (or `sort` if given);
-    the main gallery is always newest first."""
+    the main gallery is always newest first.
+    notes: "yes" = only images with the notes icon, "no" = only images without it, "" = all."""
     if album:
         if sort not in ALBUM_SORTS:
             a = get_album(album)
@@ -160,6 +169,8 @@ def search(q="", model="", lora="", favorites=False, limit=60, offset=0, album=0
         sql += " AND favorite = 1"
     if kind:
         sql += " AND kind = ?"; args.append(kind)
+    if notes in ("yes", "no"):
+        sql += f" AND {'' if notes == 'yes' else 'NOT '}{HAS_NOTES}"
     sql += f" ORDER BY {ALBUM_ORDER[sort] if album else 'created DESC'} LIMIT ? OFFSET ?"
     args += [limit, offset]
     with conn() as c:
