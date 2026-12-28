@@ -1,6 +1,11 @@
 {
   "styles": [
     {
+      "name": "Soft 3D shading",
+      "prompt": "A detailed anime illustration with clean thin lines and strong three-dimensional form. The light comes from one clear direction, with soft-edged shadows on the side facing away from it. Light and shadow follow the natural shape of every figure, the folds of clothing and the objects in the scene, giving the whole picture depth.",
+      "negative": "flat shading, flat colors, flat lighting"
+    },
+    {
       "name": "Cinematic",
       "prompt": "cinematic lighting, dramatic shadows, depth of field",
       "negative": "",

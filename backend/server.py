@@ -24,7 +24,7 @@ file_lock = threading.Lock()   # presets.json / templates.json writes
 PREFIX = {"gen": "gen", "img2img": "i2i", "inpaint": "inp", "face": "face", "hands": "hand", "upscale": "up",
           "imported": "imp"}
 EXTRA_KEYS = ("denoise", "megapixels", "grow", "inpaint_mode", "face", "face_denoise", "hands", "hand_denoise",
-              "controlnet", "source", "regions", "family", "loader", "text_encoder", "vae")
+              "controlnet", "source", "regions", "family", "loader", "text_encoder", "vae", "presets")
 FAMILY_KEYS = ("family", "loader", "text_encoder", "vae")
 
 
@@ -54,6 +54,13 @@ class Regions(BaseModel):
     regions: List[Region] = []
 
 
+class Presets(BaseModel):
+    """Names of the sidebar presets that were on. Shown in the details; their wording is already in the prompt."""
+    characters: List[str] = []
+    poses: List[str] = []
+    styles: List[str] = []
+
+
 class GenRequest(BaseModel):
     prompt: str
     negative: Optional[str] = None
@@ -78,6 +85,7 @@ class GenRequest(BaseModel):
     hands: bool = False                 # run the hand detailer after the face pass
     hand_denoise: float = Field(DEFAULTS["hand_denoise"], ge=0.05, le=1.0)
     regions: Optional[Regions] = None   # regional prompting; the main prompt becomes the shared scene
+    presets: Optional[Presets] = None   # kept in extra.presets for the details panel only
 
 
 class Img2ImgRequest(GenRequest):
@@ -405,7 +413,7 @@ def _do_upscale(job, src, req):
     p = _fix_params(src, upscaler=req["upscaler"], denoise=req["denoise"])
     for png in comfy.run(comfy.build_upscale(p, uploaded)):
         params = dict(src, width=(src["width"] or 0) * 2, height=(src["height"] or 0) * 2,
-                      **{k: p[k] for k in FAMILY_KEYS if p.get(k)})
+                      **{k: p[k] for k in FAMILY_KEYS + ("presets",) if p.get(k)})
         job["image_ids"].append(_store(png, params, "upscale", src["id"]))
 
 
@@ -413,7 +421,7 @@ def _fix_params(src, **kw):
     """Gallery row -> params for a one-image pass (face / hands / upscale)."""
     p = dict(src, **kw)
     x = src.get("extra") or {}
-    for k in FAMILY_KEYS:
+    for k in FAMILY_KEYS + ("presets",):        # the copy was made from the same presets
         if x.get(k):
             p[k] = x[k]
     p["loader"] = p.get("loader") or "checkpoint"
@@ -498,6 +506,7 @@ def _prep(req):
         p["region_prefix"] = prefix
         p["negative"] = _join_tags(p["negative"], *(r["negative"] for r in regions["regions"]))
     p["loras"] = [l for l in p["loras"] if l["name"]]
+    p["presets"] = {k: v for k, v in (p.get("presets") or {}).items() if v} or None
     files = {}
     cn = p.pop("controlnet", None)
     if cn:

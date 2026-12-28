@@ -457,6 +457,16 @@ function composePrompt() {
   return { pos, neg };
 }
 
+function activePresetNames() {             // saved with the image, for the details panel; null when none are on
+  const names = k => [...S.active].filter(a => a[0] === k && findPreset(a)).map(a => a.slice(2));
+  const p = { characters: names("c"), poses: names("p"), styles: names("s") };
+  return Object.values(p).some(n => n.length) ? p : null;
+}
+function presetsSummary(p) {
+  return [["Characters", p?.characters], ["Pose", p?.poses], ["Styles", p?.styles]]
+    .filter(([, n]) => n?.length).map(([label, n]) => `${label}: ${n.join(", ")}`).join("\n");
+}
+
 // ---------- modes: txt2img / img2img / inpaint ----------
 function setMode(m) {
   if (m !== "txt2img" && !S.src) { S.pendingMode = m; $("#srcFile").click(); return; }
@@ -537,7 +547,7 @@ async function generate() {
     steps: +$("#steps").value, cfg: +$("#cfg").value,
     sampler: $("#sampler").value || S.defaults.sampler,
     scheduler: $("#scheduler").value || S.defaults.scheduler,
-    batch, quality_prefix: $("#qprefix").checked,
+    batch, quality_prefix: $("#qprefix").checked, presets: activePresetNames(),
   };
   if (regs) body.regions = regs;
   if (mi.loader === "unet") { body.text_encoder = $("#textEnc").value || null; body.vae = $("#vaeSel").value || null; }
@@ -887,7 +897,7 @@ function renderLightbox(it) {
   const cn = x.controlnet ? `${x.controlnet.model} @ ${x.controlnet.strength}${x.controlnet.preprocess === false ? " (skeleton)" : ""}` : "";
   const src = x.source === "upload" ? "Uploaded image" : x.source === "import" ? "Imported from your PC"
     : it.parent_id ? `Gallery #${it.parent_id}` : "";
-  $("#lbInfo").innerHTML = f("Type", KIND[it.kind] || it.kind) + f("Notes", x.notes) + f(x.regions ? "Shared scene" : "Prompt", it.prompt) +
+  $("#lbInfo").innerHTML = f("Type", KIND[it.kind] || it.kind) + f("Notes", x.notes) + f("Presets", presetsSummary(x.presets)) + f(x.regions ? "Shared scene" : "Prompt", it.prompt) +
     f("Regions", regionsSummary(x.regions)) + f("Negative", it.negative) + f("Model", it.model) +
     f("Engine", x.family && x.family !== "sdxl" ? famLabel(x.family) + (x.loader === "unet" ? `\n${x.text_encoder || ""} · ${x.vae || ""}` : "") : "") +
     f("LoRAs", (it.loras || []).map(l => `${l.name} @ ${l.strength ?? 0.8}`).join("\n")) +

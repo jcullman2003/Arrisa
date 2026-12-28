@@ -63,6 +63,8 @@ ControlNet pose · 2× upscale · gallery with search, filters, favorites, remix
   Anima remembers its own text encoder and VAE (`splitPrefs` in `frontend/app.js`). Regions and Pose are off. Txt2img was run on the real PC in ComfyUI; the other modes, face/hand fix and upscale were only tested against a simulated engine.
 - **Remembered negative prompt (Dec 27 2026):** saved per model file in localStorage `arrisa.negatives` (`savedNegs` and friends in `frontend/app.js`). Only his own wording is stored; otherwise the family's built-in negative shows.
   Remix fills the box without saving; editing the box saves it. ↺ Reset (`#negReset`) erases the saved one for that model. Code that adds to the box must go through `setNegative`.
+- **Presets in the details (Dec 28 2026):** the names of the presets that were on are saved in `extra.presets` (`activePresetNames` / `presetsSummary` in `frontend/app.js`, `Presets` in `backend/server.py`).
+  Upscale and face/hand fix copies keep them. Older images have none. Remix turns presets off on purpose (their wording is already in the prompt), so a remixed image lists none unless they are turned on again.
 - **Model descriptions:** hover text for the model dropdown, plus a line under it showing the selected model's description. They live in `MODEL_NOTES` in `frontend/app.js`.
   Each one is matched by a regex against the model file name, and the **first match wins**, so specific patterns (e.g. noob + vpred) must come before general ones (noob).
   When Jeremy says "update X's description", edit the text there. Unmatched models fall back to a generic note based on their engine family.
