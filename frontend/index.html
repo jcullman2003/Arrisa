@@ -65,7 +65,7 @@
   </section>
 
   <section>
-    <h3>Presets <button id="editPresets" class="mini">Edit</button></h3>
+    <h3>Presets <span class="h3Btns"><button id="newPreset" class="mini" title="Add a style, character or pose">＋ New</button><button id="editPresets" class="mini">Edit</button></span></h3>
     <details class="pgrp" data-pg="styles"><summary>Styles<span class="pn"></span></summary><div id="styles" class="chips"></div></details>
     <details class="pgrp" data-pg="characters"><summary>Characters<span class="pn"></span></summary><div id="chars" class="chips"></div></details>
     <details class="pgrp" data-pg="poses"><summary>Poses<span class="pn"></span></summary><div id="poseGroups"></div></details>
@@ -293,6 +293,39 @@
   </div>
   <div class="vHint">Scroll to zoom · drag to pan · double-click to zoom · ← → to browse · H to hide controls · Esc for details</div>
   <button id="vEye" title="Hide or show controls (H)">👁</button>
+</div>
+
+<div id="presetListModal" class="hidden">
+  <div class="modalInner">
+    <h3>Edit presets</h3>
+    <div class="hint">Click a preset to change it.</div>
+    <div id="presetList"></div>
+    <div class="row end">
+      <button id="plJson" class="mini plJson" title="All presets at once, as text">Edit as text (JSON)</button>
+      <button id="plClose">Close</button>
+    </div>
+  </div>
+</div>
+
+<div id="newPresetModal" class="hidden">
+  <div class="modalInner">
+    <h3 id="npTitle">New preset</h3>
+    <div class="npKinds" id="npKinds">
+      <button data-kind="styles">Style</button>
+      <button data-kind="characters">Character</button>
+      <button data-kind="poses">Pose</button>
+    </div>
+    <label class="npLbl">Name<input id="npName" autocomplete="off"></label>
+    <label class="npLbl hidden" id="npGroupWrap">Pose group<input id="npGroup" list="npGroups" autocomplete="off" placeholder="Other"><datalist id="npGroups"></datalist></label>
+    <label class="npLbl">Prompt<textarea id="npPrompt"></textarea></label>
+    <label class="npLbl">Negative prompt (optional)<textarea id="npNegative"></textarea></label>
+    <div id="npError" class="npError hidden"></div>
+    <div class="row end">
+      <button id="npDelete" class="danger hidden">🗑 Delete</button>
+      <button id="npCancel">Cancel</button>
+      <button id="npSave" class="gradient">Save</button>
+    </div>
+  </div>
 </div>
 
 <div id="presetModal" class="hidden">

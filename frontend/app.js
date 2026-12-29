@@ -457,6 +457,106 @@ function composePrompt() {
   return { pos, neg };
 }
 
+// ---------- new / edit preset form ----------
+// Changes one preset at a time. Every other preset in presets.json, and whichever presets are on, stays as it is.
+const PRESET_KIND = { styles: "style", characters: "character", poses: "pose" };
+const PRESET_KEY = { styles: "s:", characters: "c:", poses: "p:" };
+const PRESET_BOXES = ["#npName", "#npGroup", "#npPrompt", "#npNegative"];
+function setPresetKind(kind) {
+  S.newKind = kind;
+  $$("#npKinds button").forEach(b => b.classList.toggle("on", b.dataset.kind === kind));
+  $("#npGroupWrap").classList.toggle("hidden", kind !== "poses");
+  presetFormError("");
+}
+function presetFormError(msg) { $("#npError").textContent = msg; $("#npError").classList.toggle("hidden", !msg); }
+function clearNewPreset() { S.editPreset = S.newKind = null; PRESET_BOXES.forEach(s => $(s).value = ""); presetFormError(""); }
+function showPresetForm(kind) {
+  setPresetKind(kind);
+  const ed = S.editPreset;
+  $("#npTitle").textContent = ed ? `Edit ${PRESET_KIND[kind]}` : "New preset";
+  $("#npKinds").classList.toggle("hidden", !!ed); $("#npDelete").classList.toggle("hidden", !ed);
+  const groups = [...new Set((S.presets.poses || []).map(p => p.group || "Other"))];
+  $("#npGroups").innerHTML = groups.map(g => `<option value="${esc(g)}"></option>`).join("");
+  $("#newPresetModal").classList.remove("hidden"); $("#npName").focus();
+}
+function openNewPreset() {                 // Escape keeps what was typed for a new preset; Cancel and Save clear it
+  if (S.editPreset) clearNewPreset();
+  showPresetForm(S.newKind || "styles");
+}
+function openEditPreset(kind, i) {
+  const p = S.presets[kind][i];
+  S.editPreset = { kind, i, name: p.name };
+  PRESET_BOXES.forEach((s, n) => $(s).value = [p.name, p.group, p.prompt, p.negative][n] || "");
+  showPresetForm(kind);
+}
+function renderPresetList() {
+  $("#presetList").innerHTML = [["styles", "Styles"], ["characters", "Characters"], ["poses", "Poses"]].map(([k, label]) =>
+    `<div class="plKind">${label}</div>` + ((S.presets[k] || []).map((p, i) =>
+      `<button class="plRow" data-pk="${k}" data-pi="${i}">${esc(p.name)}<small>${esc(p.prompt)}</small></button>`).join("") || `<div class="hint">None yet.</div>`)).join("");
+  $$("#presetList .plRow").forEach(b => b.onclick = () => openEditPreset(b.dataset.pk, +b.dataset.pi));
+}
+async function openPresetList() {
+  try { const data = await api("/api/presets"); data.poses ||= []; S.presets = data; }
+  catch (e) { return toast("Couldn't read the presets: " + e.message, true); }
+  renderPresets(); renderPresetList(); $("#presetListModal").classList.remove("hidden");
+}
+function presetIndex(list, ed) {           // the preset being edited, also if the file changed since the list was opened
+  return list[ed.i]?.name === ed.name ? ed.i : list.findIndex(p => p.name === ed.name);
+}
+async function putPresets(data) {
+  await api("/api/presets", { method: "PUT", body: JSON.stringify(data) });
+  data.poses ||= []; S.presets = data;
+}
+function closePresetForm(msg) {
+  renderPresets(); renderPresetList(); clearNewPreset();
+  $("#newPresetModal").classList.add("hidden"); toast(msg);
+}
+async function saveNewPreset() {
+  const kind = S.newKind, ed = S.editPreset;
+  const [name, group, prompt, negative] = PRESET_BOXES.map(s => $(s).value.trim());
+  if (!name) return presetFormError("Give the preset a name.");
+  $("#npSave").disabled = $("#npDelete").disabled = true;
+  try {
+    const data = await api("/api/presets");  // the saved file, not this page's copy; if it can't be read, nothing is written
+    const list = data[kind] ||= [];
+    const at = ed ? presetIndex(list, ed) : -1;
+    if (ed && at < 0) return presetFormError("This preset is no longer in the saved presets, so nothing was changed.");
+    const p = ed ? list[at] : {};            // an edited preset keeps its other settings (LoRAs, ratio, tip)
+    if (!prompt && !negative && !p.loras?.length) return presetFormError("Write a prompt for the preset.");
+    if (list.some((q, i) => i !== at && (q.name || "").toLowerCase() === name.toLowerCase()))
+      return presetFormError(`There is already a ${PRESET_KIND[kind]} called "${name}". Pick another name.`);
+    p.name = name; p.prompt = prompt;
+    if (negative || "negative" in p) p.negative = negative;
+    if (kind === "poses") p.group = group || "Other";
+    if (!ed) list.push(p);
+    await putPresets(data);
+    if (ed) {                                // a renamed preset that is on stays on
+      S.active = new Set([...S.active].map(k => k === PRESET_KEY[kind] + ed.name ? PRESET_KEY[kind] + name : k));
+    } else {                                 // unfold its group so the new preset is in view
+      const open = openPresetGroups();
+      open.add(kind); if (kind === "poses") open.add("poses/" + p.group);
+      store.set("arrisa.presetGroups", JSON.stringify([...open]));
+    }
+    closePresetForm(`Saved "${name}"`);
+  } catch (e) { presetFormError("Couldn't save: " + e.message); }
+  finally { $("#npSave").disabled = $("#npDelete").disabled = false; }
+}
+async function deletePreset() {
+  const ed = S.editPreset;
+  if (!ed || !confirm(`Delete the ${PRESET_KIND[ed.kind]} "${ed.name}"? This can't be undone. Your images are not affected.`)) return;
+  $("#npSave").disabled = $("#npDelete").disabled = true;
+  try {
+    const data = await api("/api/presets"), list = data[ed.kind] || [];
+    const at = presetIndex(list, ed);
+    if (at < 0) return presetFormError("This preset is no longer in the saved presets, so nothing was changed.");
+    list.splice(at, 1);
+    await putPresets(data);
+    S.active.delete(PRESET_KEY[ed.kind] + ed.name);
+    closePresetForm(`Deleted "${ed.name}"`);
+  } catch (e) { presetFormError("Couldn't delete: " + e.message); }
+  finally { $("#npSave").disabled = $("#npDelete").disabled = false; }
+}
+
 function activePresetNames() {             // saved with the image, for the details panel; null when none are on
   const names = k => [...S.active].filter(a => a[0] === k && findPreset(a)).map(a => a.slice(2));
   const p = { characters: names("c"), poses: names("p"), styles: names("s") };
@@ -1691,7 +1791,7 @@ function bindReplace() {
   window.addEventListener("keydown", e => {  // capture: the browser would open its History, and the viewer uses H
     if (!e.ctrlKey || e.shiftKey || e.altKey || e.metaKey || e.key.toLowerCase() !== "h") return;
     e.preventDefault(); e.stopPropagation();
-    const covered = ["#lightbox", "#viewer", "#presetModal", "#i2pModal", ".modal"].some(s => $$(s).some(m => !m.classList.contains("hidden")));
+    const covered = ["#lightbox", "#viewer", "#presetModal", "#presetListModal", "#newPresetModal", "#i2pModal", ".modal"].some(s => $$(s).some(m => !m.classList.contains("hidden")));
     if (!covered) openReplace();
   }, true);
 }
@@ -2039,12 +2139,19 @@ function bind() {
     if (S.editing && lbOpen) return renderLightbox(S.current);
     if (!$("#albumMenu").classList.contains("hidden")) return hideAlbumMenu();
     if (!$("#maskModal").classList.contains("hidden")) return closeMask();
-    const modals = ["#presetModal", "#i2pModal", "#tplModal", "#albumModal", "#trModal", "#impModal"];
+    const modals = ["#presetModal", "#presetListModal", "#newPresetModal", "#i2pModal", "#tplModal", "#albumModal", "#trModal", "#impModal"];
     if (S.selecting && !lbOpen && modals.every(s => $(s).classList.contains("hidden"))) return setSelecting(false);
     closeLightbox();
     modals.forEach(s => $(s).classList.add("hidden"));
   };
-  $("#editPresets").onclick = () => { $("#presetJson").value = JSON.stringify(S.presets, null, 2); $("#presetModal").classList.remove("hidden"); };
+  $("#newPreset").onclick = openNewPreset;
+  $("#npCancel").onclick = () => { clearNewPreset(); $("#newPresetModal").classList.add("hidden"); };
+  $("#npSave").onclick = saveNewPreset;
+  $$("#npKinds button").forEach(b => b.onclick = () => setPresetKind(b.dataset.kind));
+  $("#npDelete").onclick = deletePreset;
+  $("#editPresets").onclick = openPresetList;
+  $("#plClose").onclick = () => $("#presetListModal").classList.add("hidden");
+  $("#plJson").onclick = () => { $("#presetListModal").classList.add("hidden"); $("#presetJson").value = JSON.stringify(S.presets, null, 2); $("#presetModal").classList.remove("hidden"); };
   $("#presetCancel").onclick = () => $("#presetModal").classList.add("hidden");
   $("#presetSave").onclick = async () => {
     try {
