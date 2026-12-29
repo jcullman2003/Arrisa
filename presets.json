@@ -221,7 +221,7 @@
     },
     {
       "name": "Build: Shortest",
-      "prompt": "The character is clearly the shortest one in the picture, a full head shorter than the others.",
+      "prompt": "The character is very short and stands a full head shorter than the person beside them.",
       "negative": "",
       "loras": [],
       "group": "Builds",
@@ -229,7 +229,7 @@
     },
     {
       "name": "Build: Tallest",
-      "prompt": "The character is clearly the tallest one in the picture, a full head taller than the others.",
+      "prompt": "The character is tall and stands a full head taller than the person beside them.",
       "negative": "",
       "loras": [],
       "group": "Builds",
