@@ -601,6 +601,29 @@ function presetsSummary(p) {
     .filter(([, n]) => n?.length).map(([label, n]) => `${label}: ${n.join(", ")}`).join("\n");
 }
 
+// The prompt as he typed it, without preset wording. Saved in extra.typed. For images made before that existed it is
+// worked out only when the wording of every preset listed is found, unchanged, exactly where composePrompt put it; else null.
+function typedText(it) {
+  const x = it.extra || {}, names = x.presets;
+  if (x.typed) return x.typed;
+  if (!names) return null;
+  const get = (k, list) => (list || []).map(n => findPreset(k + ":" + n));
+  const pre = [...get("c", names.characters), ...get("p", names.poses)], post = get("s", names.styles);
+  if ([...pre, ...post].some(p => !p)) return null;
+  const head = pre.filter(p => p.prompt).map(p => p.prompt + ", ").join(""), tail = post.filter(p => p.prompt).map(p => ", " + p.prompt).join("");
+  const qp = famDefs()[x.family]?.quality_prefix ?? S.defaults.quality_prefix;
+  let t = it.prompt || "";
+  if (qp && t.startsWith(qp)) t = t.slice(qp.length);
+  if (t.length <= head.length + tail.length || !t.startsWith(head) || !t.endsWith(tail)) return null;
+  let neg = it.negative || "";
+  const negs = [...pre, ...post].map(p => p.negative).filter(Boolean);
+  while (neg !== null && negs.length) {      // preset negatives sit at the end, in the order they were switched on
+    const i = negs.findIndex(n => neg === n || neg.endsWith(", " + n));
+    if (i < 0) neg = null; else neg = neg.slice(0, -negs.splice(i, 1)[0].length).replace(/, $/, "");
+  }
+  return { prompt: t.slice(head.length, t.length - tail.length), negative: neg };
+}
+
 // ---------- modes: txt2img / img2img / inpaint ----------
 function setMode(m) {
   if (m !== "txt2img" && !S.src) { S.pendingMode = m; $("#srcFile").click(); return; }
@@ -682,6 +705,7 @@ async function generate() {
     sampler: $("#sampler").value || S.defaults.sampler,
     scheduler: $("#scheduler").value || S.defaults.scheduler,
     batch, quality_prefix: $("#qprefix").checked, presets: activePresetNames(),
+    typed: { prompt: $("#prompt").value.trim(), negative: $("#negative").value.trim() },
   };
   if (regs) body.regions = regs;
   if (mi.loader === "unet") { body.text_encoder = $("#textEnc").value || null; body.vae = $("#vaeSel").value || null; }
@@ -848,7 +872,7 @@ async function act(a, it, cardEl, btn) {
 
 function toTop() { window.scrollTo(0, 0); $("main").scrollTo(0, 0); }
 
-function remix(it) {
+function remix(it, typed) {                // typed: fill in only his own wording and switch the image's presets back on
   if (it.kind === "imported" && !it.prompt) {
     return toast("This image has no saved prompt yet. Use ✎ Edit prompt / notes to add one (or ✎ Image → Prompt to generate one), then Remix.", true);
   }
@@ -860,7 +884,17 @@ function remix(it) {
   if (qp && p.startsWith(qp)) { p = p.slice(qp.length); $("#qprefix").checked = true; }
   else $("#qprefix").checked = false;
   $("#prompt").value = p; $("#negative").value = remixRegions(it.extra || {}, it.negative || "");
-  S.active.clear(); renderPresets();
+  S.active.clear();
+  let gone = [];
+  if (typed) {
+    $("#prompt").value = typed.prompt;
+    if (typed.negative != null) $("#negative").value = typed.negative;
+    const n = it.extra?.presets || {};
+    const keys = [["c", n.characters], ["p", n.poses], ["s", n.styles]].flatMap(([k, l]) => (l || []).map(v => k + ":" + v));
+    gone = keys.filter(k => !findPreset(k)).map(k => k.slice(2));
+    keys.filter(k => findPreset(k)).forEach(k => S.active.add(k));   // not togglePreset: the image's own LoRAs and size are set below
+  }
+  renderPresets();
   if ([...$("#model").options].some(o => o.value === it.model)) $("#model").value = it.model;
   $("#loras").innerHTML = ""; (it.loras || []).forEach(l => addLora(l.name, l.strength));
   if (it.steps != null) $("#steps").value = it.steps;
@@ -878,6 +912,7 @@ function remix(it) {
     [S.ratio, S.tier] = matchSize(w, h); S.orient = null; renderRatios();
   }
   toTop();
+  if (gone.length) return toast(`Your prompt is loaded, but these presets no longer exist: ${gone.join(", ")}`, true);
   toast(x.controlnet ? "Settings loaded (re-add the pose image to reuse it). Seed is fixed; set -1 for variations."
                      : "Settings loaded. Seed is fixed; set it to -1 for new variations.");
 }
@@ -1031,7 +1066,11 @@ function renderLightbox(it) {
   const cn = x.controlnet ? `${x.controlnet.model} @ ${x.controlnet.strength}${x.controlnet.preprocess === false ? " (skeleton)" : ""}` : "";
   const src = x.source === "upload" ? "Uploaded image" : x.source === "import" ? "Imported from your PC"
     : it.parent_id ? `Gallery #${it.parent_id}` : "";
-  $("#lbInfo").innerHTML = f("Type", KIND[it.kind] || it.kind) + f("Notes", x.notes) + f("Presets", presetsSummary(x.presets)) + f(x.regions ? "Shared scene" : "Prompt", it.prompt) +
+  const typed = typedText(it);
+  const mine = typed ? (typed.prompt && typed.prompt !== it.prompt ? `<div id="lbTyped"><b>Your prompt (without presets)</b><p>${esc(typed.prompt)}</p>
+      <span class="chips small"><button id="lbCopy">Copy</button><button id="lbUse" title="Puts this in the prompt box, with the same presets and settings">Use this prompt</button></span></div>` : "")
+    : x.presets ? f("Your prompt (without presets)", "Not available for this older image, because a preset it used has changed since.") : "";
+  $("#lbInfo").innerHTML = f("Type", KIND[it.kind] || it.kind) + f("Notes", x.notes) + f("Presets", presetsSummary(x.presets)) + mine + f(x.regions ? "Shared scene" : "Prompt", it.prompt) +
     f("Regions", regionsSummary(x.regions)) + f("Negative", it.negative) + f("Model", it.model) +
     f("Engine", x.family && x.family !== "sdxl" ? famLabel(x.family) + (x.loader === "unet" ? `\n${x.text_encoder || ""} · ${x.vae || ""}` : "") : "") +
     f("LoRAs", (it.loras || []).map(l => `${l.name} @ ${l.strength ?? 0.8}`).join("\n")) +
@@ -1045,6 +1084,10 @@ function renderLightbox(it) {
     f("Pose", cn) + f("Face fix", x.face ? `denoise ${x.face_denoise ?? ""}` : "") +
     f("Hand fix", x.hands ? `denoise ${x.hand_denoise ?? ""}` : "") +
     f("Created", new Date(it.created * 1000).toLocaleString());
+  if ($("#lbTyped")) {
+    $("#lbUse").onclick = () => { remix(it, typed); closeLightbox(); };
+    $("#lbCopy").onclick = () => navigator.clipboard.writeText(typed.prompt).then(() => toast("Copied"), () => toast("Couldn't copy. Select the text and press Ctrl+C.", true));
+  }
   $('.lbBtns [data-act="fav"]').textContent = it.favorite ? "★ Favorited" : "☆ Favorite";
   renderLbAlbums(it);
 }

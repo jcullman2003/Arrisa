@@ -24,8 +24,9 @@ file_lock = threading.Lock()   # presets.json / templates.json writes
 PREFIX = {"gen": "gen", "img2img": "i2i", "inpaint": "inp", "face": "face", "hands": "hand", "upscale": "up",
           "imported": "imp"}
 EXTRA_KEYS = ("denoise", "megapixels", "grow", "inpaint_mode", "face", "face_denoise", "hands", "hand_denoise",
-              "controlnet", "source", "regions", "family", "loader", "text_encoder", "vae", "presets")
+              "controlnet", "source", "regions", "family", "loader", "text_encoder", "vae", "presets", "typed")
 FAMILY_KEYS = ("family", "loader", "text_encoder", "vae")
+COPY_KEYS = FAMILY_KEYS + ("presets", "typed")   # what an upscale or face / hand fix copy keeps from its original
 
 
 class Lora(BaseModel):
@@ -61,6 +62,12 @@ class Presets(BaseModel):
     styles: List[str] = []
 
 
+class Typed(BaseModel):
+    """What was in the prompt boxes, without preset wording. Kept for the details panel; not used for the image."""
+    prompt: str = ""
+    negative: str = ""
+
+
 class GenRequest(BaseModel):
     prompt: str
     negative: Optional[str] = None
@@ -86,6 +93,7 @@ class GenRequest(BaseModel):
     hand_denoise: float = Field(DEFAULTS["hand_denoise"], ge=0.05, le=1.0)
     regions: Optional[Regions] = None   # regional prompting; the main prompt becomes the shared scene
     presets: Optional[Presets] = None   # kept in extra.presets for the details panel only
+    typed: Optional[Typed] = None       # kept in extra.typed, same reason
 
 
 class Img2ImgRequest(GenRequest):
@@ -413,7 +421,7 @@ def _do_upscale(job, src, req):
     p = _fix_params(src, upscaler=req["upscaler"], denoise=req["denoise"])
     for png in comfy.run(comfy.build_upscale(p, uploaded)):
         params = dict(src, width=(src["width"] or 0) * 2, height=(src["height"] or 0) * 2,
-                      **{k: p[k] for k in FAMILY_KEYS + ("presets",) if p.get(k)})
+                      **{k: p[k] for k in COPY_KEYS if p.get(k)})
         job["image_ids"].append(_store(png, params, "upscale", src["id"]))
 
 
@@ -421,7 +429,7 @@ def _fix_params(src, **kw):
     """Gallery row -> params for a one-image pass (face / hands / upscale)."""
     p = dict(src, **kw)
     x = src.get("extra") or {}
-    for k in FAMILY_KEYS + ("presets",):        # the copy was made from the same presets
+    for k in COPY_KEYS:        # the copy was made from the same prompt and presets
         if x.get(k):
             p[k] = x[k]
     p["loader"] = p.get("loader") or "checkpoint"
