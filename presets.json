@@ -162,6 +162,13 @@
       "negative": "",
       "loras": [],
       "group": "Expressions"
+    },
+    {
+      "name": "Expression: Happy",
+      "prompt": "The character looks happy and content, with a warm, natural smile, softly raised cheeks and bright, gentle eyes.",
+      "negative": "",
+      "loras": [],
+      "group": "Expressions"
     }
   ],
   "characters": [
