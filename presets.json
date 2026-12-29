@@ -197,7 +197,7 @@
     },
     {
       "name": "Build: Petite",
-      "prompt": "The character is a petite adult, short in height, with a slim, narrow frame and mature adult proportions.",
+      "prompt": "The character is a petite adult, short in height, with a slim, narrow frame and an adult face.",
       "negative": "",
       "loras": [],
       "group": "Builds",
@@ -218,6 +218,22 @@
       "loras": [],
       "group": "Builds",
       "description": "Broad shoulders, defined arms, athletic frame"
+    },
+    {
+      "name": "Build: Shortest",
+      "prompt": "The character is clearly the shortest one in the picture, a full head shorter than the others.",
+      "negative": "",
+      "loras": [],
+      "group": "Builds",
+      "description": "For two or more people: use ＋ to name who is shortest"
+    },
+    {
+      "name": "Build: Tallest",
+      "prompt": "The character is clearly the tallest one in the picture, a full head taller than the others.",
+      "negative": "",
+      "loras": [],
+      "group": "Builds",
+      "description": "For two or more people: use ＋ to name who is tallest"
     }
   ],
   "characters": [
