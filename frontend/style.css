@@ -248,6 +248,8 @@ body,#sidebar,#promptBar,.card,input,select,textarea,button{transition:backgroun
 .pgrp[open]>summary .pn{display:none}
 .pgrp>.chips{padding:2px 0 6px}
 .pgrp .pgrp{margin-left:12px}
+#presetHint{position:fixed;z-index:60;max-width:280px;padding:6px 10px;border-radius:8px;background:#12131c;border:1px solid var(--a1);color:#fff;font-size:12px;line-height:1.4;pointer-events:none;box-shadow:0 6px 20px #0009;animation:hintIn .1s .3s both}
+@keyframes hintIn{from{opacity:0}to{opacity:1}}
 .insChip{display:inline-flex}
 .insChip>[data-k]{border-radius:999px 0 0 999px;border-right:0;padding-right:5px}
 .insChip>.ins{border-radius:0 999px 999px 0;border-left:0;padding:4px 8px 4px 3px;color:var(--dim);font-size:11px}

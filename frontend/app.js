@@ -401,7 +401,7 @@ async function loadPresets() {
 }
 function renderPresets() {
   const chip = (p, kind) => {
-    const key = `${kind}:${esc(p.name)}`, b = `<button data-k="${key}" title="${esc(p.name)}" class="${S.active.has(kind + ":" + p.name) ? "on" : ""}">${esc(presetLabel(p))}</button>`;
+    const key = `${kind}:${esc(p.name)}`, b = `<button data-k="${key}" class="${S.active.has(kind + ":" + p.name) ? "on" : ""}">${esc(presetLabel(p))}</button>`;
     return canInsert(p) ? `<span class="insChip">${b}<button class="ins" data-ins="${key}" title="Insert into the prompt for one character" aria-label="Insert ${esc(presetLabel(p))} for one character">＋</button></span>` : b;
   };
   const fold = (key, g, chips) => `<details class="pgrp" data-pg="${key}/${esc(g)}"><summary>${esc(g)}<span class="pn"></span></summary><div class="chips">${chips}</div></details>`;
@@ -425,6 +425,26 @@ function groupedStyles() {
   const loose = [], groups = new Map();
   (S.presets.styles || []).forEach(p => p.group ? groups.set(p.group, [...(groups.get(p.group) || []), p]) : loose.push(p));
   return { loose, groups: [...groups] };
+}
+// What a preset does, shown when hovering it. Display only: a description never goes into a prompt.
+function presetHint(p) {
+  const d = (p.description || "").trim(); if (d) return d;
+  const t = (p.prompt || "").trim().replace(/\s+/g, " ");
+  return !t ? p.name : t.length <= 90 ? t : t.slice(0, 90).replace(/\s+\S*$/, "").replace(/[,.;:]$/, "") + "…";
+}
+function bindPresetHints() {
+  const tip = $("#presetHint"), hide = () => tip.classList.add("hidden");
+  document.addEventListener("mouseover", e => {
+    const b = e.target.closest?.("[data-k]"), p = b && findPreset(b.dataset.k);
+    if (!p) return hide();
+    tip.textContent = presetHint(p); tip.classList.remove("hidden");
+    const r = b.getBoundingClientRect(), below = r.bottom + 6;            // under the preset, or above it when there's no room
+    tip.style.left = Math.max(8, Math.min(r.left, innerWidth - tip.offsetWidth - 8)) + "px";
+    tip.style.top = (below + tip.offsetHeight > innerHeight - 8 ? r.top - 6 - tip.offsetHeight : below) + "px";
+  });
+  document.addEventListener("mousedown", hide);
+  document.addEventListener("scroll", hide, true);
+  document.documentElement.addEventListener("mouseleave", hide);
 }
 // "Expression: Sly" reads "Sly" inside the Expressions group. Only the button text: the saved name never changes.
 function presetLabel(p) {
@@ -562,7 +582,7 @@ function bindInsert() {
 // Changes one preset at a time. Every other preset in presets.json, and whichever presets are on, stays as it is.
 const PRESET_KIND = { styles: "style", characters: "character", poses: "pose" };
 const PRESET_KEY = { styles: "s:", characters: "c:", poses: "p:" };
-const PRESET_BOXES = ["#npName", "#npGroup", "#npPrompt", "#npNegative"];
+const PRESET_BOXES = ["#npName", "#npGroup", "#npPrompt", "#npNegative", "#npDesc"];
 function setPresetKind(kind) {
   if (S.newKind && S.newKind !== kind) $("#npGroup").value = "";   // pose groups and style groups are separate
   S.newKind = kind;
@@ -592,7 +612,7 @@ function openNewPreset() {                 // Escape keeps what was typed for a 
 function openEditPreset(kind, i) {
   const p = S.presets[kind][i];
   S.editPreset = { kind, i, name: p.name };
-  PRESET_BOXES.forEach((s, n) => $(s).value = [p.name, p.group, p.prompt, p.negative][n] || "");
+  PRESET_BOXES.forEach((s, n) => $(s).value = [p.name, p.group, p.prompt, p.negative, p.description][n] || "");
   showPresetForm(kind);
 }
 function renderPresetList() {
@@ -622,7 +642,7 @@ function closePresetForm(msg) {
 }
 async function saveNewPreset() {
   const kind = S.newKind, ed = S.editPreset;
-  let [name, typedGroup, prompt, negative] = PRESET_BOXES.map(s => $(s).value.trim());
+  let [name, typedGroup, prompt, negative, description] = PRESET_BOXES.map(s => $(s).value.trim());
   if (kind === "styles" && typedGroup.toLowerCase() === "styles") typedGroup = "";   // Styles itself is the no-folder place
   if (kind === "styles" && ["characters", "poses"].includes(typedGroup.toLowerCase()))
     return presetFormError(`"${typedGroup}" is already a heading of its own. Pick another folder name.`);
@@ -644,6 +664,7 @@ async function saveNewPreset() {
       return presetFormError(`${group} already has "${presetLabel({ name, group })}". Pick another name.`);
     p.name = name; p.prompt = prompt;
     if (negative || "negative" in p) p.negative = negative;
+    if (description) p.description = description; else delete p.description;
     if (kind === "poses") p.group = group || "Other";
     if (kind === "styles") { if (group) p.group = group; else delete p.group; }
     if (!ed) list.push(p);
@@ -2308,6 +2329,7 @@ function bind() {
     modals.forEach(s => $(s).classList.add("hidden"));
   };
   bindInsert();
+  bindPresetHints();
   $("#newPreset").onclick = openNewPreset;
   $("#npCancel").onclick = () => { clearNewPreset(); $("#newPresetModal").classList.add("hidden"); };
   $("#npSave").onclick = saveNewPreset;

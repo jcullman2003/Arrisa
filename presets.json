@@ -3,172 +3,221 @@
     {
       "name": "Soft 3D shading",
       "prompt": "A detailed anime illustration with clean thin lines and strong three-dimensional form. The light comes from one clear direction, with soft-edged shadows on the side facing away from it. Light and shadow follow the natural shape of every figure, the folds of clothing and the objects in the scene, giving the whole picture depth. Soft painterly shading with smooth transitions. Skin has a soft natural texture, hair has fine strands with gentle highlights, and fabric has visible folds. Rich, balanced colors with a calm, polished feel.",
-      "negative": "flat shading, flat colors, flat lighting, blurry, rough sketch"
+      "negative": "flat shading, flat colors, flat lighting, blurry, rough sketch",
+      "description": "Clean lines, soft shadows, real depth"
     },
     {
       "name": "Cinematic",
       "prompt": "cinematic lighting, dramatic shadows, depth of field",
       "negative": "",
-      "loras": []
+      "loras": [],
+      "description": "Movie-like light, dramatic shadows, blurred background"
     },
     {
       "name": "Watercolor",
       "prompt": "watercolor style, soft edges, pastel colors, paper texture",
       "negative": "",
-      "loras": []
+      "loras": [],
+      "description": "Soft edges, pastel colors, paper texture"
     },
     {
       "name": "Dark Fantasy",
       "prompt": "dark fantasy, moody atmosphere, embers, volumetric fog",
       "negative": "",
-      "loras": []
+      "loras": [],
+      "description": "Moody and dark, with embers and fog"
     },
     {
       "name": "Mood: Cozy",
       "prompt": "The atmosphere is cozy and peaceful, with a gentle warm glow, soft fabrics and small lived-in details around the room.",
       "negative": "",
       "loras": [],
-      "group": "Moods"
+      "group": "Moods",
+      "description": "Warm glow, soft fabrics, homey details"
     },
     {
       "name": "Mood: Intimate",
       "prompt": "The atmosphere is quiet and intimate, with dim, soft light, a close and personal framing, and a calm background that fades gently away.",
       "negative": "",
       "loras": [],
-      "group": "Moods"
+      "group": "Moods",
+      "description": "Dim soft light, close framing, quiet background"
     },
     {
       "name": "Mood: Dreamy",
       "prompt": "The atmosphere is dreamy and gentle, with a soft glow, light haze in the air and delicate pastel colors.",
       "negative": "",
       "loras": [],
-      "group": "Moods"
+      "group": "Moods",
+      "description": "Soft glow, light haze, pastel colors"
     },
     {
       "name": "Mood: Cheerful",
       "prompt": "The atmosphere is bright and cheerful, with clear, lively light, fresh colors and an open, airy feeling.",
       "negative": "",
       "loras": [],
-      "group": "Moods"
+      "group": "Moods",
+      "description": "Bright light, fresh colors, open and airy"
     },
     {
       "name": "Mood: Tense",
       "prompt": "The atmosphere is tense and still, with strong contrast, cool muted colors and long shadows, as if something is about to happen.",
       "negative": "",
       "loras": [],
-      "group": "Moods"
+      "group": "Moods",
+      "description": "Strong contrast, cool colors, long shadows"
     },
     {
       "name": "Mood: Indulgent",
       "prompt": "The atmosphere is rich and luxurious, with deep warm colors, a golden glow and plush, comfortable surroundings.",
       "negative": "",
       "loras": [],
-      "group": "Moods"
+      "group": "Moods",
+      "description": "Deep warm colors, golden glow, plush surroundings"
     },
     {
       "name": "Expression: Furtive",
       "prompt": "The character looks secretive and alert, glancing to the side with slightly raised shoulders, as if hoping not to be noticed.",
       "negative": "",
       "loras": [],
-      "group": "Expressions"
+      "group": "Expressions",
+      "description": "Sideways glance, raised shoulders, hoping not to be noticed"
     },
     {
       "name": "Expression: Cheeky",
       "prompt": "The character has a playful, mischievous look, with a sly half smile, one raised eyebrow and bright, teasing eyes.",
       "negative": "",
       "loras": [],
-      "group": "Expressions"
+      "group": "Expressions",
+      "description": "Half smile, one raised eyebrow, teasing eyes"
     },
     {
       "name": "Expression: Tempted",
       "prompt": "The character looks torn and curious, with a slight bite of the lip and eyes fixed on something they want but are unsure about.",
       "negative": "",
       "loras": [],
-      "group": "Expressions"
+      "group": "Expressions",
+      "description": "Biting the lip, eyes fixed on something they want"
     },
     {
       "name": "Expression: Guilty",
       "prompt": "The character looks sheepish and guilty, with an awkward small smile, eyes turned away and a light blush.",
       "negative": "",
       "loras": [],
-      "group": "Expressions"
+      "group": "Expressions",
+      "description": "Awkward small smile, eyes turned away, light blush"
     },
     {
       "name": "Expression: Flustered",
       "prompt": "The character looks flustered and caught off guard, with wide eyes, flushed cheeks and a small, nervous open mouth.",
       "negative": "",
       "loras": [],
-      "group": "Expressions"
+      "group": "Expressions",
+      "description": "Wide eyes, flushed cheeks, nervous open mouth"
     },
     {
       "name": "Expression: Coy",
       "prompt": "The character looks shy but playful, with the head tilted down a little, eyes glancing up and a small, closed smile.",
       "negative": "",
       "loras": [],
-      "group": "Expressions"
+      "group": "Expressions",
+      "description": "Head down a little, eyes glancing up, small smile"
     },
     {
       "name": "Expression: Sly",
       "prompt": "The character looks clever and knowing, with narrowed eyes, a slight smirk and the head tilted, as if keeping a secret plan.",
       "negative": "",
       "loras": [],
-      "group": "Expressions"
+      "group": "Expressions",
+      "description": "Narrowed eyes, slight smirk, head tilted"
     },
     {
       "name": "Expression: Brazen",
       "prompt": "The character looks bold and completely unashamed, with the chin raised, a direct stare and a wide, confident grin.",
       "negative": "",
       "loras": [],
-      "group": "Expressions"
+      "group": "Expressions",
+      "description": "Chin up, direct stare, bold grin"
     },
     {
       "name": "Expression: Wicked",
       "prompt": "The character has a wicked, villainous look, with a sharp grin, lowered brows and gleaming eyes, clearly enjoying their own scheme.",
       "negative": "",
       "loras": [],
-      "group": "Expressions"
+      "group": "Expressions",
+      "description": "Sharp grin, lowered brows, gleaming eyes"
     },
     {
       "name": "Expression: Annoyed",
       "prompt": "The character looks annoyed and impatient, with half-lidded eyes, slightly furrowed brows and a small frown to one side.",
       "negative": "",
       "loras": [],
-      "group": "Expressions"
+      "group": "Expressions",
+      "description": "Half-lidded eyes, furrowed brows, small frown"
     },
     {
       "name": "Expression: Pained",
       "prompt": "The character looks pained, with one eye squeezed shut, brows drawn tightly together and teeth clenched in a wince.",
       "negative": "",
       "loras": [],
-      "group": "Expressions"
+      "group": "Expressions",
+      "description": "One eye squeezed shut, clenched teeth, wincing"
     },
     {
       "name": "Expression: Angry",
       "prompt": "The character looks angry, with brows pulled down hard, a fierce glare, a tight jaw and tense shoulders.",
       "negative": "",
       "loras": [],
-      "group": "Expressions"
+      "group": "Expressions",
+      "description": "Brows pulled down, fierce glare, tight jaw"
     },
     {
       "name": "Expression: Playful",
       "prompt": "The character looks playful and full of energy, with a bright open smile, lively eyes and a light, bouncy posture, as if in the middle of a fun game.",
       "negative": "",
       "loras": [],
-      "group": "Expressions"
+      "group": "Expressions",
+      "description": "Bright open smile, lively eyes, bouncy posture"
     },
     {
       "name": "Expression: Calm",
       "prompt": "The character looks calm and at ease, with relaxed brows, soft steady eyes and a gentle, closed mouth.",
       "negative": "",
       "loras": [],
-      "group": "Expressions"
+      "group": "Expressions",
+      "description": "Relaxed brows, soft steady eyes, closed mouth"
     },
     {
       "name": "Expression: Happy",
       "prompt": "The character looks happy and content, with a warm, natural smile, softly raised cheeks and bright, gentle eyes.",
       "negative": "",
       "loras": [],
-      "group": "Expressions"
+      "group": "Expressions",
+      "description": "Warm natural smile, raised cheeks, bright eyes"
+    },
+    {
+      "name": "Build: Petite",
+      "prompt": "The character is a petite adult, short in height, with a slim, narrow frame and mature adult proportions.",
+      "negative": "",
+      "loras": [],
+      "group": "Builds",
+      "description": "Short adult with a slim, narrow frame"
+    },
+    {
+      "name": "Build: Tall",
+      "prompt": "The character is a tall adult with long legs, a long torso and an upright, commanding posture.",
+      "negative": "",
+      "loras": [],
+      "group": "Builds",
+      "description": "Tall adult, long legs, upright posture"
+    },
+    {
+      "name": "Build: Muscular",
+      "prompt": "The character is a muscular adult with broad shoulders, defined arms and a strong, athletic frame.",
+      "negative": "",
+      "loras": [],
+      "group": "Builds",
+      "description": "Broad shoulders, defined arms, athletic frame"
     }
   ],
   "characters": [
@@ -176,7 +225,8 @@
       "name": "Frieren",
       "prompt": "frieren, sousou no frieren, elf, long white hair, twintails, green eyes, white capelet",
       "negative": "",
-      "loras": []
+      "loras": [],
+      "description": "Elf with long white twintails, green eyes, white capelet"
     }
   ],
   "poses": [
@@ -187,7 +237,8 @@
       "negative": "extra legs, fused legs, bad feet, extra arms",
       "ratio": "portrait-9x16",
       "tip": "Words alone often miss this one; use Pose (ControlNet) with a reference photo.",
-      "loras": []
+      "loras": [],
+      "description": "Balancing on one leg, palms together overhead"
     },
     {
       "name": "Warrior I",
@@ -196,7 +247,8 @@
       "negative": "extra legs, fused legs, bad feet, extra arms",
       "ratio": "portrait-2x3",
       "tip": "Words alone often miss this one; use Pose (ControlNet) with a reference photo.",
-      "loras": []
+      "loras": [],
+      "description": "Deep lunge, both arms straight up"
     },
     {
       "name": "Warrior II",
@@ -205,7 +257,8 @@
       "negative": "extra legs, fused legs, bad feet, extra arms",
       "ratio": "landscape-16x9",
       "tip": "Words alone often miss this one; use Pose (ControlNet) with a reference photo.",
-      "loras": []
+      "loras": [],
+      "description": "Wide lunge from the side, arms stretched out level"
     },
     {
       "name": "Downward dog",
@@ -214,7 +267,8 @@
       "negative": "extra legs, fused legs, bad feet, extra arms, dog, animal",
       "ratio": "landscape-16x9",
       "tip": "Words alone often miss this one; use Pose (ControlNet) with a reference photo.",
-      "loras": []
+      "loras": [],
+      "description": "Hands and feet on the floor, hips high, upside-down V"
     },
     {
       "name": "Lotus",
@@ -223,7 +277,8 @@
       "negative": "",
       "ratio": "square",
       "tip": "Usually works from words alone.",
-      "loras": []
+      "loras": [],
+      "description": "Sitting cross-legged, feet on thighs, eyes closed"
     },
     {
       "name": "Child's pose",
@@ -232,7 +287,8 @@
       "negative": "extra legs, fused legs, bad feet, extra arms, child",
       "ratio": "landscape-3x2",
       "tip": "Words alone often miss this one; use Pose (ControlNet) with a reference photo.",
-      "loras": []
+      "loras": [],
+      "description": "Kneeling, folded forward, forehead on the floor"
     },
     {
       "name": "Cobra",
@@ -241,7 +297,8 @@
       "negative": "extra legs, fused legs, bad feet, extra arms, snake",
       "ratio": "landscape-16x9",
       "tip": "Words alone often miss this one; use Pose (ControlNet) with a reference photo.",
-      "loras": []
+      "loras": [],
+      "description": "Lying face down, chest lifted by the arms"
     },
     {
       "name": "Bridge",
@@ -250,7 +307,8 @@
       "negative": "extra legs, fused legs, bad feet, extra arms",
       "ratio": "landscape-16x9",
       "tip": "Words alone often miss this one; use Pose (ControlNet) with a reference photo.",
-      "loras": []
+      "loras": [],
+      "description": "Lying on the back, knees bent, hips lifted"
     },
     {
       "name": "Seated forward fold",
@@ -259,7 +317,8 @@
       "negative": "extra legs, fused legs, bad feet, extra arms",
       "ratio": "landscape-3x2",
       "tip": "Words alone often miss this one; use Pose (ControlNet) with a reference photo.",
-      "loras": []
+      "loras": [],
+      "description": "Sitting with legs straight, reaching for the toes"
     },
     {
       "name": "Crow",
@@ -268,7 +327,8 @@
       "negative": "extra legs, fused legs, bad feet, extra arms, bird, crow, feathers",
       "ratio": "square",
       "tip": "Hard pose; ControlNet strongly recommended.",
-      "loras": []
+      "loras": [],
+      "description": "Balancing on both hands, knees on the upper arms"
     },
     {
       "name": "Cross-legged",
@@ -277,7 +337,8 @@
       "negative": "",
       "ratio": "square",
       "tip": "",
-      "loras": []
+      "loras": [],
+      "description": "Sitting on the floor, legs crossed, hands in lap"
     },
     {
       "name": "Kneeling",
@@ -286,7 +347,8 @@
       "negative": "",
       "ratio": "portrait-2x3",
       "tip": "",
-      "loras": []
+      "loras": [],
+      "description": "Upright on both knees"
     },
     {
       "name": "Lying on side",
@@ -295,7 +357,8 @@
       "negative": "",
       "ratio": "landscape-16x9",
       "tip": "",
-      "loras": []
+      "loras": [],
+      "description": "On one side, head propped on a hand"
     },
     {
       "name": "Looking back",
@@ -304,7 +367,8 @@
       "negative": "",
       "ratio": "portrait-2x3",
       "tip": "",
-      "loras": []
+      "loras": [],
+      "description": "Seen from behind, looking over one shoulder"
     },
     {
       "name": "Arms crossed",
@@ -313,7 +377,8 @@
       "negative": "",
       "ratio": "portrait-2x3",
       "tip": "",
-      "loras": []
+      "loras": [],
+      "description": "Standing, arms crossed over the chest"
     },
     {
       "name": "Hands on hips",
@@ -322,7 +387,8 @@
       "negative": "",
       "ratio": "portrait-2x3",
       "tip": "",
-      "loras": []
+      "loras": [],
+      "description": "Standing, hands on hips, elbows out"
     },
     {
       "name": "Stretching",
@@ -331,7 +397,8 @@
       "negative": "",
       "ratio": "portrait-2x3",
       "tip": "",
-      "loras": []
+      "loras": [],
+      "description": "Arms raised and bent behind the head, back arched"
     },
     {
       "name": "Crouching",
@@ -340,7 +407,8 @@
       "negative": "",
       "ratio": "square",
       "tip": "",
-      "loras": []
+      "loras": [],
+      "description": "Low crouch, hands on knees"
     },
     {
       "name": "Leaning on wall",
@@ -349,7 +417,8 @@
       "negative": "",
       "ratio": "portrait-2x3",
       "tip": "",
-      "loras": []
+      "loras": [],
+      "description": "Back against a wall, one foot pressed on it"
     },
     {
       "name": "Mid-jump",
@@ -358,7 +427,8 @@
       "negative": "extra legs, fused legs, bad feet, extra arms",
       "ratio": "portrait-9x16",
       "tip": "",
-      "loras": []
+      "loras": [],
+      "description": "In the air, knees bent, arms spread wide"
     }
   ]
 }

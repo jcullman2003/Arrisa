@@ -296,6 +296,7 @@
   <button id="vEye" title="Hide or show controls (H)">👁</button>
 </div>
 
+<div id="presetHint" class="hidden" role="tooltip"></div>
 <div id="insPop" class="hidden" role="dialog" aria-labelledby="insTitle">
   <div id="insTitle"></div>
   <div class="row"><input id="insName" autocomplete="off" spellcheck="false" placeholder="Name, or: the girl on the left"><button id="insGo" class="gradient">Insert</button></div>
@@ -326,6 +327,7 @@
     </div>
     <label class="npLbl">Name<input id="npName" autocomplete="off"></label>
     <label class="npLbl hidden" id="npGroupWrap"><span id="npGroupLbl">Pose group</span><input id="npGroup" list="npGroups" autocomplete="off" placeholder="Other"><datalist id="npGroups"></datalist></label>
+    <label class="npLbl">Description (optional)<input id="npDesc" autocomplete="off" maxlength="120" placeholder="Shown when you hover the preset. Never used in the picture."></label>
     <label class="npLbl">Prompt<textarea id="npPrompt"></textarea></label>
     <label class="npLbl">Negative prompt (optional)<textarea id="npNegative"></textarea></label>
     <div id="npError" class="npError hidden"></div>
