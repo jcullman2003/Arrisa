@@ -400,7 +400,10 @@ async function loadPresets() {
   renderPresets();
 }
 function renderPresets() {
-  const chip = (p, kind) => `<button data-k="${kind}:${esc(p.name)}" title="${esc(p.name)}" class="${S.active.has(kind + ":" + p.name) ? "on" : ""}">${esc(presetLabel(p))}</button>`;
+  const chip = (p, kind) => {
+    const key = `${kind}:${esc(p.name)}`, b = `<button data-k="${key}" title="${esc(p.name)}" class="${S.active.has(kind + ":" + p.name) ? "on" : ""}">${esc(presetLabel(p))}</button>`;
+    return canInsert(p) ? `<span class="insChip">${b}<button class="ins" data-ins="${key}" title="Insert into the prompt for one character" aria-label="Insert ${esc(presetLabel(p))} for one character">＋</button></span>` : b;
+  };
   const fold = (key, g, chips) => `<details class="pgrp" data-pg="${key}/${esc(g)}"><summary>${esc(g)}<span class="pn"></span></summary><div class="chips">${chips}</div></details>`;
   const { loose, groups: styleGroups } = groupedStyles();
   $("#styles").innerHTML = loose.map(p => chip(p, "s")).join("");
@@ -415,6 +418,7 @@ function renderPresets() {
   $("#poseTip").textContent = tips.join(" "); $("#poseTip").classList.toggle("hidden", !tips.length);
   $("#activePresets").innerHTML = [...S.active].map(k => `<button data-k="${esc(k)}" class="on">${esc(k.slice(2))} ✕</button>`).join("");
   $$("[data-k]").forEach(b => b.onclick = () => togglePreset(b.dataset.k));
+  $$("[data-ins]").forEach(b => b.onclick = () => openInsert(b.dataset.ins, b));
 }
 // Styles with a group get their own heading beside Styles (Moods, Expressions); the rest sit under Styles.
 function groupedStyles() {
@@ -470,6 +474,88 @@ function composePrompt() {
   pos = [...pre, pos, ...post].filter(Boolean).join(", ");
   neg = [neg, ...negs].filter(Boolean).join(", ");
   return { pos, neg };
+}
+
+// ---------- insert a preset's wording for one named character ----------
+// For presets that say "the character" (poses, expressions). Only copies text into the prompt box: the preset, its negative
+// prompt and its picture shape are left alone. "They/their" stays, because the character's pronouns aren't known.
+const THE_CHARACTER = /\bthe character\b/gi;
+const canInsert = p => (p?.prompt || "").search(THE_CHARACTER) >= 0;
+function insertText(p, who) {
+  who = who.trim().replace(/\s+/g, " ");
+  const low = who.replace(/^(The|A|An)(?= )/, w => w.toLowerCase());     // "the girl on the left", but names as typed
+  return p.prompt.trim().replace(THE_CHARACTER, (m, at) => m[0] === "T" || !at ? who[0].toUpperCase() + who.slice(1) : low);
+}
+function insertNames() {
+  try { const v = JSON.parse(store.get("arrisa.insertNames")); return Array.isArray(v) ? v.filter(n => typeof n === "string" && n.trim()) : []; } catch { return []; }
+}
+// Where it goes: after the sentence the cursor was last in, so a sentence is never split. No cursor yet: the end.
+function insertSpot(text, pos) {
+  if (pos > 0 && text[pos - 1] !== "\n" && !/[.!?]["')\]]*\s*$/.test(text.slice(0, pos))) {
+    const m = /[.!?]+["')\]]*(?=\s|$)|\n/.exec(text.slice(pos));
+    pos = !m ? text.length : pos + m.index + (m[0] === "\n" ? 0 : m[0].length);
+  }
+  let from = pos, to = pos;
+  while (from > 0 && /[ \t]/.test(text[from - 1])) from--;
+  while (to < text.length && /[ \t]/.test(text[to])) to++;
+  const before = text.slice(0, from), after = text.slice(to);
+  const lead = !before || before.endsWith("\n") ? "" : /[.!?,;:]["')\]]*$/.test(before) ? " " : ". ";
+  return { from, to, lead, tail: !after || after.startsWith("\n") ? "" : " " };
+}
+function insertPreset(key, who) {
+  const p = findPreset(key), at = S.insertAt;
+  if (!p || !who.trim()) return;
+  const known = at && at.box.isConnected && at.box.offsetParent && at.box.value === at.value;
+  const box = known ? at.box : $("#prompt"), s = insertSpot(box.value, known ? at.pos : box.value.length);
+  const text = s.lead + insertText(p, who) + s.tail;
+  closeInsert();
+  box.focus(); box.setSelectionRange(s.from, s.to);
+  if (!document.execCommand("insertText", false, text)) {                // keeps Ctrl+Z working in the box
+    box.setRangeText(text, s.from, s.to, "end"); box.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  const name = who.trim().replace(/\s+/g, " ");
+  store.set("arrisa.insertNames", JSON.stringify([name, ...insertNames().filter(n => n.toLowerCase() !== name.toLowerCase())].slice(0, 5)));
+  const wasOn = S.active.has(key);
+  if (wasOn) togglePreset(key);                                           // or its wording would be in the picture twice
+  toast(`Added "${presetLabel(p)}" for ${name}` + (wasOn ? `, and turned the preset off so it isn't used twice` : ""));
+}
+function openInsert(key, btn) {
+  const p = findPreset(key); if (!p) return;
+  const pop = $("#insPop"), inp = $("#insName");
+  pop.dataset.key = key;
+  $("#insTitle").textContent = `Insert "${presetLabel(p)}" for…`;
+  $("#insRecent").innerHTML = insertNames().map(n => `<button title="Insert for ${esc(n)}">${esc(n)}</button>`).join("");
+  $$("#insRecent button").forEach((b, i) => { const n = insertNames()[i]; b.onclick = () => insertPreset(key, n); });
+  $("#insTip").textContent = p.tip || ""; $("#insTip").classList.toggle("hidden", !p.tip);
+  inp.value = ""; showInsertPreview();
+  pop.classList.remove("hidden");
+  const r = btn.closest(".insChip").getBoundingClientRect();              // under the preset, or above it when there's no room
+  S.insertChip = { el: btn, top: btn.getBoundingClientRect().top };
+  pop.style.left = Math.max(8, Math.min(r.left, innerWidth - pop.offsetWidth - 8)) + "px";
+  pop.style.top = Math.max(8, r.bottom + 6 + pop.offsetHeight > innerHeight ? r.top - 6 - pop.offsetHeight : r.bottom + 6) + "px";
+  inp.focus({ preventScroll: true });
+}
+function showInsertPreview() {
+  const p = findPreset($("#insPop").dataset.key), who = $("#insName").value;
+  $("#insPreview").textContent = p ? insertText(p, who.trim() || "…") : "";
+  $("#insGo").disabled = !who.trim();
+}
+function closeInsert() { $("#insPop").classList.add("hidden"); }
+function bindInsert() {
+  $("#promptRow").addEventListener("focusout", e => {                     // remember the cursor when he leaves a prompt box
+    if (e.target.matches("#prompt, .rp")) S.insertAt = { box: e.target, value: e.target.value, pos: e.target.selectionEnd };
+  });
+  $("#insName").oninput = showInsertPreview;
+  $("#insGo").onclick = () => insertPreset($("#insPop").dataset.key, $("#insName").value);
+  $("#insPop").onkeydown = e => {
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeInsert(); }
+    else if (e.key === "Enter" && e.target.id === "insName" && !e.isComposing) { e.preventDefault(); $("#insGo").click(); }
+  };
+  document.addEventListener("mousedown", e => { if (!e.target.closest("#insPop, .ins")) closeInsert(); });
+  $("#sidebar").addEventListener("scroll", () => {                        // a late scroll event from before the click must not close it
+    const c = S.insertChip; if (c && Math.abs(c.el.getBoundingClientRect().top - c.top) > 2) closeInsert();
+  });
+  window.addEventListener("resize", closeInsert);
 }
 
 // ---------- new / edit preset form ----------
@@ -2221,6 +2307,7 @@ function bind() {
     closeLightbox();
     modals.forEach(s => $(s).classList.add("hidden"));
   };
+  bindInsert();
   $("#newPreset").onclick = openNewPreset;
   $("#npCancel").onclick = () => { clearNewPreset(); $("#newPresetModal").classList.add("hidden"); };
   $("#npSave").onclick = saveNewPreset;

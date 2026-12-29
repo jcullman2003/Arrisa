@@ -95,7 +95,7 @@
     },
     {
       "name": "Expression: Flustered",
-      "prompt": "The character looks flustered and caught off guard, with wide eyes, flushed cheeks and a small, nervous open mouth, one hand raised slightly.",
+      "prompt": "The character looks flustered and caught off guard, with wide eyes, flushed cheeks and a small, nervous open mouth.",
       "negative": "",
       "loras": [],
       "group": "Expressions"

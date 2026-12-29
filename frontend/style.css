@@ -248,6 +248,15 @@ body,#sidebar,#promptBar,.card,input,select,textarea,button{transition:backgroun
 .pgrp[open]>summary .pn{display:none}
 .pgrp>.chips{padding:2px 0 6px}
 .pgrp .pgrp{margin-left:12px}
+.insChip{display:inline-flex}
+.insChip>[data-k]{border-radius:999px 0 0 999px;border-right:0;padding-right:5px}
+.insChip>.ins{border-radius:0 999px 999px 0;border-left:0;padding:4px 8px 4px 3px;color:var(--dim);font-size:11px}
+.insChip:hover>button{border-color:var(--a1)}
+.insChip>.ins:hover,.insChip>.ins:focus-visible{color:#fff;background:var(--a1)}
+#insPop{position:fixed;z-index:40;width:330px;max-width:calc(100vw - 16px);padding:12px;background:var(--panel);border:1px solid var(--a1);border-radius:12px;box-shadow:0 10px 30px #0008}
+#insTitle{font-weight:600;margin-bottom:8px}
+#insRecent{margin-top:8px}#insRecent:empty{display:none}
+#insPreview{margin-top:10px;font-size:12px;color:var(--dim)}
 #poseTip{margin-top:6px;font-size:11px;color:var(--a1)}
 
 /* ---------- v3: prompt translator ---------- */
