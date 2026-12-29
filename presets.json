@@ -2,8 +2,8 @@
   "styles": [
     {
       "name": "Soft 3D shading",
-      "prompt": "A detailed anime illustration with clean thin lines and strong three-dimensional form. The light comes from one clear direction, with soft-edged shadows on the side facing away from it. Light and shadow follow the natural shape of every figure, the folds of clothing and the objects in the scene, giving the whole picture depth.",
-      "negative": "flat shading, flat colors, flat lighting"
+      "prompt": "A detailed anime illustration with clean thin lines and strong three-dimensional form. The light comes from one clear direction, with soft-edged shadows on the side facing away from it. Light and shadow follow the natural shape of every figure, the folds of clothing and the objects in the scene, giving the whole picture depth. Soft painterly shading with smooth transitions. Skin has a soft natural texture, hair has fine strands with gentle highlights, and fabric has visible folds. Rich, balanced colors with a calm, polished feel.",
+      "negative": "flat shading, flat colors, flat lighting, blurry, rough sketch"
     },
     {
       "name": "Cinematic",
@@ -22,6 +22,139 @@
       "prompt": "dark fantasy, moody atmosphere, embers, volumetric fog",
       "negative": "",
       "loras": []
+    },
+    {
+      "name": "Mood: Cozy",
+      "prompt": "The atmosphere is cozy and peaceful, with a gentle warm glow, soft fabrics and small lived-in details around the room.",
+      "negative": "",
+      "loras": [],
+      "group": "Moods"
+    },
+    {
+      "name": "Mood: Intimate",
+      "prompt": "The atmosphere is quiet and intimate, with dim, soft light, a close and personal framing, and a calm background that fades gently away.",
+      "negative": "",
+      "loras": [],
+      "group": "Moods"
+    },
+    {
+      "name": "Mood: Dreamy",
+      "prompt": "The atmosphere is dreamy and gentle, with a soft glow, light haze in the air and delicate pastel colors.",
+      "negative": "",
+      "loras": [],
+      "group": "Moods"
+    },
+    {
+      "name": "Mood: Cheerful",
+      "prompt": "The atmosphere is bright and cheerful, with clear, lively light, fresh colors and an open, airy feeling.",
+      "negative": "",
+      "loras": [],
+      "group": "Moods"
+    },
+    {
+      "name": "Mood: Tense",
+      "prompt": "The atmosphere is tense and still, with strong contrast, cool muted colors and long shadows, as if something is about to happen.",
+      "negative": "",
+      "loras": [],
+      "group": "Moods"
+    },
+    {
+      "name": "Mood: Indulgent",
+      "prompt": "The atmosphere is rich and luxurious, with deep warm colors, a golden glow and plush, comfortable surroundings.",
+      "negative": "",
+      "loras": [],
+      "group": "Moods"
+    },
+    {
+      "name": "Expression: Furtive",
+      "prompt": "The character looks secretive and alert, glancing to the side with slightly raised shoulders, as if hoping not to be noticed.",
+      "negative": "",
+      "loras": [],
+      "group": "Expressions"
+    },
+    {
+      "name": "Expression: Cheeky",
+      "prompt": "The character has a playful, mischievous look, with a sly half smile, one raised eyebrow and bright, teasing eyes.",
+      "negative": "",
+      "loras": [],
+      "group": "Expressions"
+    },
+    {
+      "name": "Expression: Tempted",
+      "prompt": "The character looks torn and curious, with a slight bite of the lip and eyes fixed on something they want but are unsure about.",
+      "negative": "",
+      "loras": [],
+      "group": "Expressions"
+    },
+    {
+      "name": "Expression: Guilty",
+      "prompt": "The character looks sheepish and guilty, with an awkward small smile, eyes turned away and a light blush.",
+      "negative": "",
+      "loras": [],
+      "group": "Expressions"
+    },
+    {
+      "name": "Expression: Flustered",
+      "prompt": "The character looks flustered and caught off guard, with wide eyes, flushed cheeks and a small, nervous open mouth, one hand raised slightly.",
+      "negative": "",
+      "loras": [],
+      "group": "Expressions"
+    },
+    {
+      "name": "Expression: Coy",
+      "prompt": "The character looks shy but playful, with the head tilted down a little, eyes glancing up and a small, closed smile.",
+      "negative": "",
+      "loras": [],
+      "group": "Expressions"
+    },
+    {
+      "name": "Expression: Sly",
+      "prompt": "The character looks clever and knowing, with narrowed eyes, a slight smirk and the head tilted, as if keeping a secret plan.",
+      "negative": "",
+      "loras": [],
+      "group": "Expressions"
+    },
+    {
+      "name": "Expression: Brazen",
+      "prompt": "The character looks bold and completely unashamed, with the chin raised, a direct stare and a wide, confident grin.",
+      "negative": "",
+      "loras": [],
+      "group": "Expressions"
+    },
+    {
+      "name": "Expression: Wicked",
+      "prompt": "The character has a wicked, villainous look, with a sharp grin, lowered brows and gleaming eyes, clearly enjoying their own scheme.",
+      "negative": "",
+      "loras": [],
+      "group": "Expressions"
+    },
+    {
+      "name": "Expression: Annoyed",
+      "prompt": "The character looks annoyed and impatient, with half-lidded eyes, slightly furrowed brows and a small frown to one side.",
+      "negative": "",
+      "loras": [],
+      "group": "Expressions"
+    },
+    {
+      "name": "Expression: Pained",
+      "prompt": "The character looks pained, with one eye squeezed shut, brows drawn tightly together and teeth clenched in a wince.",
+      "negative": "",
+      "loras": [],
+      "group": "Expressions"
+    },
+    {
+      "name": "Expression: Angry",
+      "prompt": "The character looks angry, with brows pulled down hard, a fierce glare, a tight jaw and tense shoulders.",
+      "negative": "",
+      "loras": [],
+      "group": "Expressions"
+    },
+    {
+      "name": "Expression: Playful",
+      "prompt": "The character looks playful and full of energy, with a bright open smile, lively eyes and a light, bouncy posture, as if in the middle of a fun game.",
+      "negative": "",
+      "loras": [],
+      "group": "Expressions"
     }
   ],
   "characters": [

@@ -67,6 +67,7 @@
   <section>
     <h3>Presets <span class="h3Btns"><button id="newPreset" class="mini" title="Add a style, character or pose">＋ New</button><button id="editPresets" class="mini">Edit</button></span></h3>
     <details class="pgrp" data-pg="styles"><summary>Styles<span class="pn"></span></summary><div id="styles" class="chips"></div></details>
+    <div id="styleGroups"></div>
     <details class="pgrp" data-pg="characters"><summary>Characters<span class="pn"></span></summary><div id="chars" class="chips"></div></details>
     <details class="pgrp" data-pg="poses"><summary>Poses<span class="pn"></span></summary><div id="poseGroups"></div></details>
     <div id="poseTip" class="hint hidden"></div>
@@ -316,7 +317,7 @@
       <button data-kind="poses">Pose</button>
     </div>
     <label class="npLbl">Name<input id="npName" autocomplete="off"></label>
-    <label class="npLbl hidden" id="npGroupWrap">Pose group<input id="npGroup" list="npGroups" autocomplete="off" placeholder="Other"><datalist id="npGroups"></datalist></label>
+    <label class="npLbl hidden" id="npGroupWrap"><span id="npGroupLbl">Pose group</span><input id="npGroup" list="npGroups" autocomplete="off" placeholder="Other"><datalist id="npGroups"></datalist></label>
     <label class="npLbl">Prompt<textarea id="npPrompt"></textarea></label>
     <label class="npLbl">Negative prompt (optional)<textarea id="npNegative"></textarea></label>
     <div id="npError" class="npError hidden"></div>

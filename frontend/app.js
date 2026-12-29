@@ -400,18 +400,33 @@ async function loadPresets() {
   renderPresets();
 }
 function renderPresets() {
-  const chip = (p, kind) => `<button data-k="${kind}:${esc(p.name)}" class="${S.active.has(kind + ":" + p.name) ? "on" : ""}">${esc(p.name)}</button>`;
-  $("#styles").innerHTML = (S.presets.styles || []).map(p => chip(p, "s")).join("");
+  const chip = (p, kind) => `<button data-k="${kind}:${esc(p.name)}" title="${esc(p.name)}" class="${S.active.has(kind + ":" + p.name) ? "on" : ""}">${esc(presetLabel(p))}</button>`;
+  const fold = (key, g, chips) => `<details class="pgrp" data-pg="${key}/${esc(g)}"><summary>${esc(g)}<span class="pn"></span></summary><div class="chips">${chips}</div></details>`;
+  const { loose, groups: styleGroups } = groupedStyles();
+  $("#styles").innerHTML = loose.map(p => chip(p, "s")).join("");
+  $("#styleGroups").innerHTML = styleGroups.map(([g, ps]) => fold("styles", g, ps.map(p => chip(p, "s")).join(""))).join("");
   $("#chars").innerHTML = (S.presets.characters || []).map(p => chip(p, "c")).join("");
   const groups = {};
   (S.presets.poses || []).forEach(p => (groups[p.group || "Other"] ||= []).push(p));
   $("#poseGroups").innerHTML = Object.entries(groups).map(([g, ps]) =>
-    `<details class="pgrp" data-pg="poses/${esc(g)}"><summary>${esc(g)}<span class="pn"></span></summary><div class="chips">${ps.map(p => chip(p, "p")).join("")}</div></details>`).join("");
+    fold("poses", g, ps.map(p => chip(p, "p")).join(""))).join("");
   syncPresetGroups();
   const tips = [...S.active].filter(k => k[0] === "p").map(k => findPreset(k)).filter(p => p?.tip).map(p => `${p.name}: ${p.tip}`);
   $("#poseTip").textContent = tips.join(" "); $("#poseTip").classList.toggle("hidden", !tips.length);
   $("#activePresets").innerHTML = [...S.active].map(k => `<button data-k="${esc(k)}" class="on">${esc(k.slice(2))} ✕</button>`).join("");
   $$("[data-k]").forEach(b => b.onclick = () => togglePreset(b.dataset.k));
+}
+// Styles with a group get their own heading beside Styles (Moods, Expressions); the rest sit under Styles.
+function groupedStyles() {
+  const loose = [], groups = new Map();
+  (S.presets.styles || []).forEach(p => p.group ? groups.set(p.group, [...(groups.get(p.group) || []), p]) : loose.push(p));
+  return { loose, groups: [...groups] };
+}
+// "Expression: Sly" reads "Sly" inside the Expressions group. Only the button text: the saved name never changes.
+function presetLabel(p) {
+  const m = /^([^:]+):\s*(.+)$/.exec(p.name || "");
+  const g = (p.group || "").toLowerCase(), pre = m?.[1].trim().toLowerCase();
+  return m && (g === pre || g === pre + "s") ? m[2] : p.name;
 }
 // Preset groups start closed; the ones left open are remembered in this browser.
 function openPresetGroups() {
@@ -463,10 +478,17 @@ const PRESET_KIND = { styles: "style", characters: "character", poses: "pose" };
 const PRESET_KEY = { styles: "s:", characters: "c:", poses: "p:" };
 const PRESET_BOXES = ["#npName", "#npGroup", "#npPrompt", "#npNegative"];
 function setPresetKind(kind) {
+  if (S.newKind && S.newKind !== kind) $("#npGroup").value = "";   // pose groups and style groups are separate
   S.newKind = kind;
   $$("#npKinds button").forEach(b => b.classList.toggle("on", b.dataset.kind === kind));
-  $("#npGroupWrap").classList.toggle("hidden", kind !== "poses");
+  $("#npGroupWrap").classList.toggle("hidden", kind === "characters");
+  $("#npGroupLbl").textContent = kind === "poses" ? "Pose group" : "Folder (optional)";
+  $("#npGroup").placeholder = kind === "poses" ? "Other" : "Styles";
+  $("#npGroups").innerHTML = presetGroups(kind).map(g => `<option value="${esc(g)}"></option>`).join("");
   presetFormError("");
+}
+function presetGroups(kind, list = S.presets[kind]) {
+  return [...new Set((list || []).map(p => p.group || (kind === "poses" ? "Other" : "")).filter(Boolean))];
 }
 function presetFormError(msg) { $("#npError").textContent = msg; $("#npError").classList.toggle("hidden", !msg); }
 function clearNewPreset() { S.editPreset = S.newKind = null; PRESET_BOXES.forEach(s => $(s).value = ""); presetFormError(""); }
@@ -475,8 +497,6 @@ function showPresetForm(kind) {
   const ed = S.editPreset;
   $("#npTitle").textContent = ed ? `Edit ${PRESET_KIND[kind]}` : "New preset";
   $("#npKinds").classList.toggle("hidden", !!ed); $("#npDelete").classList.toggle("hidden", !ed);
-  const groups = [...new Set((S.presets.poses || []).map(p => p.group || "Other"))];
-  $("#npGroups").innerHTML = groups.map(g => `<option value="${esc(g)}"></option>`).join("");
   $("#newPresetModal").classList.remove("hidden"); $("#npName").focus();
 }
 function openNewPreset() {                 // Escape keeps what was typed for a new preset; Cancel and Save clear it
@@ -490,9 +510,12 @@ function openEditPreset(kind, i) {
   showPresetForm(kind);
 }
 function renderPresetList() {
-  $("#presetList").innerHTML = [["styles", "Styles"], ["characters", "Characters"], ["poses", "Poses"]].map(([k, label]) =>
-    `<div class="plKind">${label}</div>` + ((S.presets[k] || []).map((p, i) =>
-      `<button class="plRow" data-pk="${k}" data-pi="${i}">${esc(p.name)}<small>${esc(p.prompt)}</small></button>`).join("") || `<div class="hint">None yet.</div>`)).join("");
+  const row = (k, p) => `<button class="plRow" data-pk="${k}" data-pi="${S.presets[k].indexOf(p)}">${esc(p.name)}<small>${esc(p.prompt)}</small></button>`;
+  const part = (k, label, ps) => `<div class="plKind">${esc(label)}</div>` + (ps.map(p => row(k, p)).join("") || `<div class="hint">None yet.</div>`);
+  const { loose, groups } = groupedStyles();
+  $("#presetList").innerHTML = (loose.length || !groups.length ? part("styles", "Styles", loose) : "") +
+    groups.map(([g, ps]) => part("styles", g, ps)).join("") +
+    part("characters", "Characters", S.presets.characters || []) + part("poses", "Poses", S.presets.poses || []);
   $$("#presetList .plRow").forEach(b => b.onclick = () => openEditPreset(b.dataset.pk, +b.dataset.pi));
 }
 async function openPresetList() {
@@ -513,7 +536,10 @@ function closePresetForm(msg) {
 }
 async function saveNewPreset() {
   const kind = S.newKind, ed = S.editPreset;
-  const [name, group, prompt, negative] = PRESET_BOXES.map(s => $(s).value.trim());
+  let [name, typedGroup, prompt, negative] = PRESET_BOXES.map(s => $(s).value.trim());
+  if (kind === "styles" && typedGroup.toLowerCase() === "styles") typedGroup = "";   // Styles itself is the no-folder place
+  if (kind === "styles" && ["characters", "poses"].includes(typedGroup.toLowerCase()))
+    return presetFormError(`"${typedGroup}" is already a heading of its own. Pick another folder name.`);
   if (!name) return presetFormError("Give the preset a name.");
   $("#npSave").disabled = $("#npDelete").disabled = true;
   try {
@@ -525,16 +551,24 @@ async function saveNewPreset() {
     if (!prompt && !negative && !p.loras?.length) return presetFormError("Write a prompt for the preset.");
     if (list.some((q, i) => i !== at && (q.name || "").toLowerCase() === name.toLowerCase()))
       return presetFormError(`There is already a ${PRESET_KIND[kind]} called "${name}". Pick another name.`);
+    // "expressions" joins the existing "Expressions" instead of starting a second group
+    const group = presetGroups(kind, list).find(g => g.toLowerCase() === typedGroup.toLowerCase()) || typedGroup;
+    const was = p.group || "", label = presetLabel({ name, group }).toLowerCase();
+    if (kind === "styles" && group && list.some((q, i) => i !== at && q.group === group && presetLabel(q).toLowerCase() === label))
+      return presetFormError(`${group} already has "${presetLabel({ name, group })}". Pick another name.`);
     p.name = name; p.prompt = prompt;
     if (negative || "negative" in p) p.negative = negative;
     if (kind === "poses") p.group = group || "Other";
+    if (kind === "styles") { if (group) p.group = group; else delete p.group; }
     if (!ed) list.push(p);
     await putPresets(data);
     if (ed) {                                // a renamed preset that is on stays on
       S.active = new Set([...S.active].map(k => k === PRESET_KEY[kind] + ed.name ? PRESET_KEY[kind] + name : k));
-    } else {                                 // unfold its group so the new preset is in view
+    }
+    if (!ed || (p.group || "") !== was) {    // unfold its group so a new or moved preset is in view
       const open = openPresetGroups();
-      open.add(kind); if (kind === "poses") open.add("poses/" + p.group);
+      if (kind !== "styles" || !p.group) open.add(kind);
+      if (p.group) open.add(kind + "/" + p.group);
       store.set("arrisa.presetGroups", JSON.stringify([...open]));
     }
     closePresetForm(`Saved "${name}"`);
