@@ -196,6 +196,14 @@
       "description": "Warm natural smile, raised cheeks, bright eyes"
     },
     {
+      "name": "Expression: Agonized",
+      "prompt": "The character is yelling in sudden pain, with eyes squeezed shut, brows pulled tightly together, mouth wide open in a shout and small tears at the corners of the eyes.",
+      "negative": "",
+      "loras": [],
+      "group": "Expressions",
+      "description": "Yelling in pain, eyes shut, mouth wide open"
+    },
+    {
       "name": "Build: Petite",
       "prompt": "The character is a petite adult, short in height, with a slim, narrow frame and an adult face.",
       "negative": "",
