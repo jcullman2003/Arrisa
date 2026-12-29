@@ -155,6 +155,13 @@
       "negative": "",
       "loras": [],
       "group": "Expressions"
+    },
+    {
+      "name": "Expression: Calm",
+      "prompt": "The character looks calm and at ease, with relaxed brows, soft steady eyes and a gentle, closed mouth.",
+      "negative": "",
+      "loras": [],
+      "group": "Expressions"
     }
   ],
   "characters": [
@@ -169,7 +176,7 @@
     {
       "name": "Tree",
       "group": "Yoga",
-      "prompt": "yoga, tree pose, standing on one leg, foot on inner thigh, bent knee pointing sideways, palms together above head, arms raised, straight posture, full body",
+      "prompt": "The character balances on one straight leg, with the other foot pressed against the inner thigh, that knee pointing out to the side, and palms together above their head.",
       "negative": "extra legs, fused legs, bad feet, extra arms",
       "ratio": "portrait-9x16",
       "tip": "Words alone often miss this one; use Pose (ControlNet) with a reference photo.",
@@ -178,7 +185,7 @@
     {
       "name": "Warrior I",
       "group": "Yoga",
-      "prompt": "yoga, warrior pose, lunge, front knee bent, back leg straight, arms raised overhead, palms together, facing forward, full body",
+      "prompt": "The character holds a deep lunge, front knee bent and back leg straight, with both arms raised straight overhead.",
       "negative": "extra legs, fused legs, bad feet, extra arms",
       "ratio": "portrait-2x3",
       "tip": "Words alone often miss this one; use Pose (ControlNet) with a reference photo.",
@@ -187,7 +194,7 @@
     {
       "name": "Warrior II",
       "group": "Yoga",
-      "prompt": "yoga, warrior pose, wide stance, front knee bent, back leg straight, arms outstretched to the sides, looking over front hand, from side, full body",
+      "prompt": "Seen from the side, the character holds a wide lunge, front knee bent and back leg straight, arms stretched out level in opposite directions, looking over the front hand.",
       "negative": "extra legs, fused legs, bad feet, extra arms",
       "ratio": "landscape-16x9",
       "tip": "Words alone often miss this one; use Pose (ControlNet) with a reference photo.",
@@ -196,7 +203,7 @@
     {
       "name": "Downward dog",
       "group": "Yoga",
-      "prompt": "yoga, bent over, hands and feet on ground, hips raised high, inverted v shape, straight arms, straight legs, head between arms, from side, full body",
+      "prompt": "Seen from the side, the character has both hands and both feet on the floor and hips raised high, arms and legs straight, so the body forms an upside-down V.",
       "negative": "extra legs, fused legs, bad feet, extra arms, dog, animal",
       "ratio": "landscape-16x9",
       "tip": "Words alone often miss this one; use Pose (ControlNet) with a reference photo.",
@@ -205,7 +212,7 @@
     {
       "name": "Lotus",
       "group": "Yoga",
-      "prompt": "lotus position, sitting, crossed legs, feet on thighs, hands on knees, straight back, eyes closed, meditation, full body",
+      "prompt": "The character sits with a straight back and legs crossed, each foot resting on the opposite thigh, hands on their knees and eyes closed.",
       "negative": "",
       "ratio": "square",
       "tip": "Usually works from words alone.",
@@ -214,7 +221,7 @@
     {
       "name": "Child's pose",
       "group": "Yoga",
-      "prompt": "yoga, kneeling, sitting on heels, bent forward, forehead on ground, arms stretched forward on floor, from side, full body",
+      "prompt": "Seen from the side, the character kneels sitting back on their heels, folded forward with their forehead on the floor and arms stretched out in front.",
       "negative": "extra legs, fused legs, bad feet, extra arms, child",
       "ratio": "landscape-3x2",
       "tip": "Words alone often miss this one; use Pose (ControlNet) with a reference photo.",
@@ -223,7 +230,7 @@
     {
       "name": "Cobra",
       "group": "Yoga",
-      "prompt": "yoga, lying on stomach, upper body raised, arms straight, hands on floor, back arched, looking up, legs extended, from side, full body",
+      "prompt": "Seen from the side, the character lies face down with legs straight behind them, hands on the floor and arms lifting the chest up, looking ahead.",
       "negative": "extra legs, fused legs, bad feet, extra arms, snake",
       "ratio": "landscape-16x9",
       "tip": "Words alone often miss this one; use Pose (ControlNet) with a reference photo.",
@@ -232,7 +239,7 @@
     {
       "name": "Bridge",
       "group": "Yoga",
-      "prompt": "yoga, lying on back, knees bent, feet on floor, hips raised, back arched, arms on floor, from side, full body",
+      "prompt": "Seen from the side, the character lies on their back with knees bent and feet flat on the floor, hips lifted, shoulders and arms on the floor.",
       "negative": "extra legs, fused legs, bad feet, extra arms",
       "ratio": "landscape-16x9",
       "tip": "Words alone often miss this one; use Pose (ControlNet) with a reference photo.",
@@ -241,7 +248,7 @@
     {
       "name": "Seated forward fold",
       "group": "Yoga",
-      "prompt": "yoga, sitting, legs extended forward, bent forward, reaching for toes, from side, full body",
+      "prompt": "Seen from the side, the character sits with both legs straight out in front, folded forward and reaching for their toes.",
       "negative": "extra legs, fused legs, bad feet, extra arms",
       "ratio": "landscape-3x2",
       "tip": "Words alone often miss this one; use Pose (ControlNet) with a reference photo.",
@@ -250,7 +257,7 @@
     {
       "name": "Crow",
       "group": "Yoga",
-      "prompt": "yoga, arm balance, crouching, hands on floor, knees resting on upper arms, feet lifted off ground, leaning forward, full body",
+      "prompt": "The character balances on both hands in a low crouch, knees resting on their upper arms and both feet off the floor.",
       "negative": "extra legs, fused legs, bad feet, extra arms, bird, crow, feathers",
       "ratio": "square",
       "tip": "Hard pose; ControlNet strongly recommended.",
@@ -259,7 +266,7 @@
     {
       "name": "Cross-legged",
       "group": "General",
-      "prompt": "sitting, indian style, crossed legs, hands in lap, full body",
+      "prompt": "The character sits on the floor with their legs crossed and their hands resting in their lap.",
       "negative": "",
       "ratio": "square",
       "tip": "",
@@ -268,7 +275,7 @@
     {
       "name": "Kneeling",
       "group": "General",
-      "prompt": "kneeling, on knees, hands on thighs, full body",
+      "prompt": "The character kneels upright on both knees.",
       "negative": "",
       "ratio": "portrait-2x3",
       "tip": "",
@@ -277,7 +284,7 @@
     {
       "name": "Lying on side",
       "group": "General",
-      "prompt": "lying, on side, head resting on hand, legs together, full body",
+      "prompt": "The character lies on their side with their legs together, propped up on one elbow with their head resting on that hand.",
       "negative": "",
       "ratio": "landscape-16x9",
       "tip": "",
@@ -286,7 +293,7 @@
     {
       "name": "Looking back",
       "group": "General",
-      "prompt": "looking back, looking over shoulder, from behind, upper body",
+      "prompt": "The character is seen from behind, turning their head to look back over one shoulder.",
       "negative": "",
       "ratio": "portrait-2x3",
       "tip": "",
@@ -295,7 +302,7 @@
     {
       "name": "Arms crossed",
       "group": "General",
-      "prompt": "standing, crossed arms, cowboy shot",
+      "prompt": "The character stands with both feet flat on the floor and their arms crossed over their chest.",
       "negative": "",
       "ratio": "portrait-2x3",
       "tip": "",
@@ -304,7 +311,7 @@
     {
       "name": "Hands on hips",
       "group": "General",
-      "prompt": "standing, hands on hips, confident, cowboy shot",
+      "prompt": "The character stands with both feet flat on the floor and both hands on their hips, elbows pointing outward.",
       "negative": "",
       "ratio": "portrait-2x3",
       "tip": "",
@@ -313,7 +320,7 @@
     {
       "name": "Stretching",
       "group": "General",
-      "prompt": "stretching, arms up, arms behind head, eyes closed, upper body",
+      "prompt": "The character stretches with both arms raised and bent behind their head, back slightly arched.",
       "negative": "",
       "ratio": "portrait-2x3",
       "tip": "",
@@ -322,7 +329,7 @@
     {
       "name": "Crouching",
       "group": "General",
-      "prompt": "squatting, crouching, hands on knees, full body",
+      "prompt": "The character crouches low with both feet on the floor, knees bent and hands resting on their knees.",
       "negative": "",
       "ratio": "square",
       "tip": "",
@@ -331,7 +338,7 @@
     {
       "name": "Leaning on wall",
       "group": "General",
-      "prompt": "leaning against wall, leaning back, hands in pockets, cowboy shot",
+      "prompt": "The character leans back against a wall with their shoulders touching it, one foot on the floor and the other pressed flat against the wall.",
       "negative": "",
       "ratio": "portrait-2x3",
       "tip": "",
@@ -340,7 +347,7 @@
     {
       "name": "Mid-jump",
       "group": "General",
-      "prompt": "jumping, midair, legs bent, arms out, motion lines, dynamic pose, full body",
+      "prompt": "The character is in the middle of a jump, both feet off the ground, knees bent and arms spread wide.",
       "negative": "extra legs, fused legs, bad feet, extra arms",
       "ratio": "portrait-9x16",
       "tip": "",
