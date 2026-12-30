@@ -204,6 +204,22 @@
       "description": "Yelling in pain, eyes shut, mouth wide open"
     },
     {
+      "name": "Expression: Euphoric",
+      "prompt": "The character is overwhelmed with joy, with a huge open-mouthed smile, raised brows, shining eyes with small happy tears at the corners, and flushed cheeks.",
+      "negative": "",
+      "loras": [],
+      "group": "Expressions",
+      "description": "Huge open smile, happy tears, flushed cheeks"
+    },
+    {
+      "name": "Expression: Maniacal",
+      "prompt": "The character has a wild, unhinged grin stretched wide with teeth showing, eyes opened very wide with tiny pupils, brows pulled down sharply, and head tilted slightly, as if laughing madly.",
+      "negative": "",
+      "loras": [],
+      "group": "Expressions",
+      "description": "Wild wide grin, wide eyes, tiny pupils"
+    },
+    {
       "name": "Build: Petite",
       "prompt": "The character is a petite adult, short in height, with a slim, narrow frame and an adult face.",
       "negative": "",
